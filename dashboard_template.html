@@ -155,7 +155,7 @@ const F = Object.assign({}, DEF);
 const TABS = [['overview','Overview'],['records','Records'],['managers','Managers'],['h2h','Head-to-Head'],
   ['seasons','Seasons'],['drafts','Drafts'],['transactions','Transactions']];
 const POD = D.podcast && ((D.podcast.episodes || []).length || D.podcast.show) ? D.podcast : null;
-if (POD) TABS.push(['podcast','Podcast']);
+if (POD) TABS.push(['podcast', (POD.episodes || []).some(e => e.video) ? 'Podcasts and Videos' : 'Podcast']);
 let curTab = 'overview';
 const gameOk = m => F.g === 'all' || (F.g === 'reg' ? !m.playoff : !!m.playoff);
 const inWho = id => F.who === 'all' || CUR_IDS.has(id);
@@ -817,7 +817,7 @@ function renderPodcast(){
         : `<div class="empty">Pick an episode below to start listening.</div>`;
     } else {
       const ep = Object.assign({_auto: auto}, eps[i]);
-      const meta = [ep.season && 'Season ' + ep.season, ep.date].filter(Boolean).map(esc).join(' · ');
+      const meta = [!ep.date && ep.season && 'Season ' + ep.season, ep.date].filter(Boolean).map(esc).join(' · ');
       body.innerHTML = `<div class="now">${esc(ep.title || 'Episode ' + (i+1))}${meta ? ` <span class="muted" style="font-weight:400;font-size:13px">· ${meta}</span>` : ''}</div>` + podEmbed(ep);
     }
     player.querySelectorAll('h3 ~ *').forEach(n => n.remove());
@@ -844,7 +844,7 @@ function renderPodcast(){
   function scSend(frame, msg){ try { frame.contentWindow.postMessage(JSON.stringify(msg), 'https://w.soundcloud.com'); } catch(e){} }
   function setPlaying(on){
     PS.playing = on;
-    list.querySelectorAll('.ep').forEach(r => {
+    sec.querySelectorAll('.ep').forEach(r => {
       const i = +r.dataset.i, sel = i === PS.sel, b = r.querySelector('.play');
       r.classList.toggle('on', sel);
       b.textContent = sel && on ? '❚❚' : eps[i].video ? '🎬' : '▶';
@@ -866,17 +866,25 @@ function renderPodcast(){
   });
 
   const ctl = document.createElement('div'); ctl.className = 'controls';
-  ctl.innerHTML = (seasons.length > 1 ? `<label>Season <select id="ps">${opt('', 'All seasons', PS.season)}${seasons.map(s => opt(s, s, PS.season)).join('')}</select></label>` : '') +
+  ctl.innerHTML = (seasons.length > 1 ? `<label>Season <select id="ps">${opt('', 'All', PS.season)}${seasons.map(s => opt(s, s, PS.season)).join('')}</select></label>` : '') +
     `<label>Order <select id="po">${opt('0', 'As listed', PS.newest ? '1' : '0')}${opt('1', 'Reversed', PS.newest ? '1' : '0')}</select></label>` +
     `<input id="pq" placeholder="Search episodes" value="${esc(PS.q)}">` +
     (POD.show ? ` <a class="btn" style="text-decoration:none" href="${esc(POD.show)}" target="_blank" rel="noopener">Open the show on SoundCloud</a>` : '');
+  const audioEps = eps.filter(e => !e.video), videoEps = eps.filter(e => e.video);
   const list = document.createElement('div'); list.className = 'eps';
-  const box = card(`${esc(POD.title)} · ${eps.length} episode${eps.length === 1 ? '' : 's'}`, ctl);
-  box.appendChild(list); sec.appendChild(box);
+  const vlist = document.createElement('div'); vlist.className = 'eps';
+  if (audioEps.length){
+    const box = card(`${esc(POD.title)} · ${audioEps.length} episode${audioEps.length === 1 ? '' : 's'}`, ctl);
+    box.appendChild(list); sec.appendChild(box);
+  }
+  if (videoEps.length){
+    if (audioEps.length) sec.appendChild(gap());
+    const vbox = card(`Videos · ${videoEps.length}`, vlist); sec.appendChild(vbox);
+  }
   if (ctl.querySelector('#ps')) ctl.querySelector('#ps').onchange = e => { PS.season = e.target.value; draw(); };
   ctl.querySelector('#po').onchange = e => { PS.newest = e.target.value === '1'; draw(); };
   ctl.querySelector('#pq').oninput = e => { PS.q = e.target.value; draw(); };
-  list.onclick = e => {
+  list.onclick = vlist.onclick = e => {
     const b = e.target.closest('.play'); if (!b) return;
     const i = +b.closest('.ep').dataset.i;
     if (i === PS.sel && player.querySelector('.pa, iframe[src^="https://w.soundcloud.com/"]')) return toggle();
@@ -885,17 +893,18 @@ function renderPodcast(){
   };
   function draw(){
     const q = PS.q.toLowerCase();
-    let rows = eps.filter(e => (!PS.season || e.season === PS.season) &&
+    let rows = audioEps.filter(e => (!PS.season || e.season === PS.season) &&
       (!q || [e.title, e.notes, e.date, e.season].join(' ').toLowerCase().includes(q)));
     if (PS.newest) rows.reverse();
     const lnk = (u, l) => u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${l}</a>` : '';
-    list.innerHTML = rows.map(e => `<div class="ep${e.i === PS.sel ? ' on' : ''}" data-i="${e.i}">
+    const row = e => `<div class="ep${e.i === PS.sel ? ' on' : ''}" data-i="${e.i}">
         <button class="play" title="Play" aria-label="Play ${esc(e.title)}">${e.video ? '🎬' : '▶'}</button>
         <div class="info"><div class="t">${esc(e.title || 'Episode ' + (e.i+1))}</div>
-          <div class="m">${[e.video && `<span class="pill gold">Video</span>`, e.season && `<span class="pill">${esc(e.season)}</span>`, esc(e.date),
+          <div class="m">${[(e.date ? '' : e.season && `<span class="pill">${esc(e.season)}</span>`), esc(e.date),
             lnk(e.soundcloud, 'SoundCloud'), lnk(e.drive, 'Google Drive'), lnk(e.audio, 'Download')].filter(Boolean).join(' &nbsp;·&nbsp; ')}</div>
-          ${e.notes ? `<div class="d">${esc(e.notes)}</div>` : ''}</div></div>`).join('')
-      || `<div class="muted" style="padding:10px 6px">No episodes match.</div>`;
+          ${e.notes ? `<div class="d">${esc(e.notes)}</div>` : ''}</div></div>`;
+    list.innerHTML = rows.map(row).join('') || `<div class="muted" style="padding:10px 6px">No episodes match.</div>`;
+    vlist.innerHTML = videoEps.map(row).join('');
     setPlaying(PS.playing);
   }
   draw();
