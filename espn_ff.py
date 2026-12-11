@@ -768,6 +768,41 @@ def load_podcasts(path=None):
     return out
 
 
+def load_logo():
+    """Optional league logo: logo.svg (header) and logo-icon.svg (browser tab) next to the script.
+
+    Returns (header_html, favicon_html); both empty if there's no logo, so the
+    dashboard looks the same as before. If only logo.svg exists, the tab uses it too.
+    """
+    import base64
+    import re
+
+    def read(name):
+        path = os.path.join(HERE, name)
+        if not os.path.exists(path):
+            return ""
+        try:
+            with open(path, encoding="utf-8-sig") as f:
+                svg = f.read()
+        except OSError as e:
+            print("Note: couldn't read {} ({}). Skipping it.".format(name, e))
+            return ""
+        svg = re.sub(r"<\?xml[^>]*>|<!DOCTYPE[^>]*>", "", svg).strip()
+        if "<svg" not in svg or re.search(r"<script|\bon\w+\s*=", svg, re.I):
+            print("Note: {} doesn't look like a plain SVG image. Skipping it.".format(name))
+            return ""
+        return svg
+
+    logo, icon = read("logo.svg"), read("logo-icon.svg")
+    icon = icon or logo
+    header = '<div class="logo">{}</div>'.format(logo) if logo else ""
+    fav = ('<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,{}">'.format(
+        base64.b64encode(icon.encode("utf-8")).decode("ascii")) if icon else "")
+    if logo:
+        print("Logo: added.")
+    return header, fav
+
+
 def write_dashboard(seasons, managers, league_id, platform, out_path):
     """Compute stats and write dashboard.html + dashboard_data.json.
 
@@ -788,6 +823,8 @@ def write_dashboard(seasons, managers, league_id, platform, out_path):
     with open(os.path.join(HERE, "dashboard_template.html"), encoding="utf-8") as f:
         html = f.read()
     blob = json.dumps(model, separators=(",", ":")).replace("</", "<\\/")
+    logo_html, favicon_html = load_logo()
+    html = html.replace("<!--__LOGO__-->", logo_html).replace("<!--__FAVICON__-->", favicon_html)
     html = html.replace("/*__DATA__*/null", blob).replace("__LEAGUE_NAME__", htmlmod.escape(league_name))
     with open(out_path, "w", encoding="utf-8") as f:
         f.write(html)
