@@ -66,6 +66,24 @@ footer{color:var(--mute);font-size:12px;padding:0 28px 30px}
 .fnote b{color:var(--accent);font-weight:600}
 .note{color:var(--mute);font-size:12px;margin:0 0 14px}
 td.wrap{white-space:normal;min-width:180px}
+
+.player iframe{width:100%;border:0;border-radius:8px;background:#0b1118;display:block}
+.player audio{width:100%}
+.player .now{font-weight:700;font-size:16px;margin-bottom:8px}
+.player .empty{color:var(--mute);padding:18px 0;text-align:center}
+.eps{display:flex;flex-direction:column}
+.ep{display:flex;gap:12px;align-items:center;padding:10px 6px;border-bottom:1px solid var(--line)}
+.ep:last-child{border-bottom:0}
+.ep:hover{background:var(--panel2)}
+.ep.on{background:var(--panel2);box-shadow:inset 3px 0 0 var(--accent)}
+.ep .play{flex:none;width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:var(--panel2);color:var(--accent);font-size:15px;cursor:pointer}
+.ep .play:hover,.ep.on .play{background:var(--accent);color:#1b1300;border-color:var(--accent)}
+.ep .info{flex:1;min-width:0}
+.ep .t{font-weight:600}
+.ep .m{font-size:12px;color:var(--mute);margin-top:2px}
+.ep .m a,.player a{color:var(--link);text-decoration:none}
+.ep .m a:hover,.player a:hover{text-decoration:underline}
+.ep .d{font-size:12.5px;color:var(--mute);margin-top:3px;white-space:normal}
 @media (max-width:700px){.bar{position:static}.filters{padding:10px 16px}main{padding:14px 10px 40px}header,nav{padding-left:16px;padding-right:16px}body{font-size:13px}h1{font-size:22px}.card{padding:12px 10px}.grid{gap:12px}th,td{padding:5px 6px;white-space:normal}td.wrap{min-width:0}.pill{white-space:nowrap}.tiles{grid-template-columns:repeat(2,1fr);gap:10px}.tile .v{font-size:18px}.filters label{flex-wrap:wrap}footer{padding:0 16px 24px}}
 </style>
 </head>
@@ -99,6 +117,7 @@ td.wrap{white-space:normal;min-width:180px}
   <section id="seasons"></section>
   <section id="drafts"></section>
   <section id="transactions"></section>
+  <section id="podcast"></section>
 </main>
 <footer id="foot">Built from ESPN fantasy data. Scores from multi-week playoff matchups and consolation games are left out of single-game records.</footer>
 <div class="tip" id="tip"></div>
@@ -135,6 +154,8 @@ const DEF = {from: ALL_YEARS[0], to: ALL_YEARS[ALL_YEARS.length-1], g: 'all', wh
 const F = Object.assign({}, DEF);
 const TABS = [['overview','Overview'],['records','Records'],['managers','Managers'],['h2h','Head-to-Head'],
   ['seasons','Seasons'],['drafts','Drafts'],['transactions','Transactions']];
+const POD = D.podcast && ((D.podcast.episodes || []).length || D.podcast.show) ? D.podcast : null;
+if (POD) TABS.push(['podcast','Podcast']);
 let curTab = 'overview';
 const gameOk = m => F.g === 'all' || (F.g === 'reg' ? !m.playoff : !!m.playoff);
 const inWho = id => F.who === 'all' || CUR_IDS.has(id);
@@ -189,6 +210,7 @@ function show(id){
   curTab = id;
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.t === id));
   document.querySelectorAll('main section').forEach(s => s.classList.toggle('on', s.id === id));
+  $('#filters').style.display = id === 'podcast' ? 'none' : '';   // the stat filters don't apply to the podcast
   writeHash();
 }
 $('#nav').onclick = e => e.target.dataset.t && show(e.target.dataset.t);
@@ -748,6 +770,91 @@ function renderTransactions(){
   draw();
 }
 
+// ---------- podcast tab (episodes come from podcasts.json; doesn't use the stat filters)
+const PS = {sel: null, season: '', q: '', newest: false};
+function podEmbed(ep){
+  // Turn a SoundCloud page link, Google Drive share link or plain audio file link into a player.
+  const host = u => { try { return new URL(u).hostname.toLowerCase(); } catch(e){ return ''; } };
+  const sc = ep.soundcloud, h = host(sc);
+  if (sc && (h === 'soundcloud.com' || h.endsWith('.soundcloud.com'))){
+    const path = new URL(sc).pathname.replace(/\/+$/, '');
+    const list = /\/sets\//.test(path) || path.split('/').filter(Boolean).length === 1;   // playlist or whole profile
+    const src = 'https://w.soundcloud.com/player/?url=' + encodeURIComponent(sc) +
+      '&color=%23f2b33d&auto_play=' + (ep._auto ? 'true' : 'false') + '&hide_related=true&show_comments=false&show_reposts=false&visual=false';
+    return `<iframe height="${list ? 420 : 166}" allow="autoplay" src="${esc(src)}" title="${esc(ep.title || 'Podcast')}"></iframe>`;
+  }
+  const dv = ep.drive;
+  if (dv && /(^|\.)google\.com$/.test(host(dv))){
+    const id = (dv.match(/\/d\/([\w-]{10,})/) || dv.match(/[?&]id=([\w-]{10,})/) || [])[1];
+    if (id) return `<iframe ${ep.video ? 'style="aspect-ratio:16/9;height:auto;max-height:70vh"' : 'height="160"'} allow="autoplay; fullscreen" allowfullscreen src="https://drive.google.com/file/d/${esc(id)}/preview" title="${esc(ep.title || 'Podcast')}"></iframe>
+      <div class="note" style="margin:8px 0 0">Not loading? <a href="${esc(dv)}" target="_blank" rel="noopener">Open it in Google Drive</a>.</div>`;
+  }
+  if (ep.audio) return ep.video
+    ? `<video controls preload="metadata" playsinline src="${esc(ep.audio)}" style="width:100%;max-height:70vh;border-radius:8px;background:#000"${ep._auto ? ' autoplay' : ''}></video>`
+    : `<audio controls preload="none" src="${esc(ep.audio)}"${ep._auto ? ' autoplay' : ''}></audio>`;
+  const any = sc || dv;
+  return any ? `<div class="empty">This link can't play here. <a href="${esc(any)}" target="_blank" rel="noopener">Open the episode</a>.</div>` : '';
+}
+function renderPodcast(){
+  const sec = $('#podcast'); if (!POD) return;
+  sec.innerHTML = '';
+  const eps = POD.episodes.map((e, i) => Object.assign({i}, e));
+  const seasons = [...new Set(eps.map(e => e.season).filter(Boolean))];
+  const head = document.createElement('div');
+  head.innerHTML = POD.about ? `<p class="note">${esc(POD.about)}</p>` : '';
+  sec.appendChild(head);
+
+  const player = card('Now playing', '', 'player'); sec.appendChild(player); sec.appendChild(gap());
+  function play(i, auto){
+    PS.sel = i;
+    const body = document.createElement('div');
+    if (i == null){
+      body.innerHTML = POD.show ? podEmbed({soundcloud: POD.show, title: POD.title})
+        : `<div class="empty">Pick an episode below to start listening.</div>`;
+    } else {
+      const ep = Object.assign({_auto: auto}, eps[i]);
+      const meta = [ep.season && 'Season ' + ep.season, ep.date].filter(Boolean).map(esc).join(' · ');
+      body.innerHTML = `<div class="now">${esc(ep.title || 'Episode ' + (i+1))}${meta ? ` <span class="muted" style="font-weight:400;font-size:13px">· ${meta}</span>` : ''}</div>` + podEmbed(ep);
+    }
+    player.querySelectorAll('h3 ~ *').forEach(n => n.remove());
+    player.appendChild(body);
+    list.querySelectorAll('.ep').forEach(r => r.classList.toggle('on', +r.dataset.i === i));
+  }
+
+  const ctl = document.createElement('div'); ctl.className = 'controls';
+  ctl.innerHTML = (seasons.length > 1 ? `<label>Season <select id="ps">${opt('', 'All seasons', PS.season)}${seasons.map(s => opt(s, s, PS.season)).join('')}</select></label>` : '') +
+    `<label>Order <select id="po">${opt('0', 'As listed', PS.newest ? '1' : '0')}${opt('1', 'Reversed', PS.newest ? '1' : '0')}</select></label>` +
+    `<input id="pq" placeholder="Search episodes" value="${esc(PS.q)}">` +
+    (POD.show ? ` <a class="btn" style="text-decoration:none" href="${esc(POD.show)}" target="_blank" rel="noopener">Open the show on SoundCloud</a>` : '');
+  const list = document.createElement('div'); list.className = 'eps';
+  const box = card(`${esc(POD.title)} · ${eps.length} episode${eps.length === 1 ? '' : 's'}`, ctl);
+  box.appendChild(list); sec.appendChild(box);
+  if (ctl.querySelector('#ps')) ctl.querySelector('#ps').onchange = e => { PS.season = e.target.value; draw(); };
+  ctl.querySelector('#po').onchange = e => { PS.newest = e.target.value === '1'; draw(); };
+  ctl.querySelector('#pq').oninput = e => { PS.q = e.target.value; draw(); };
+  list.onclick = e => {
+    const b = e.target.closest('.play'); if (!b) return;
+    play(+b.closest('.ep').dataset.i, true);
+    if (window.innerWidth <= 700) player.scrollIntoView({behavior: 'smooth', block: 'start'});
+  };
+  function draw(){
+    const q = PS.q.toLowerCase();
+    let rows = eps.filter(e => (!PS.season || e.season === PS.season) &&
+      (!q || [e.title, e.notes, e.date, e.season].join(' ').toLowerCase().includes(q)));
+    if (PS.newest) rows.reverse();
+    const lnk = (u, l) => u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${l}</a>` : '';
+    list.innerHTML = rows.map(e => `<div class="ep${e.i === PS.sel ? ' on' : ''}" data-i="${e.i}">
+        <button class="play" title="Play" aria-label="Play ${esc(e.title)}">${e.video ? '🎬' : '▶'}</button>
+        <div class="info"><div class="t">${esc(e.title || 'Episode ' + (e.i+1))}</div>
+          <div class="m">${[e.video && `<span class="pill gold">Video</span>`, e.season && `<span class="pill">${esc(e.season)}</span>`, esc(e.date),
+            lnk(e.soundcloud, 'SoundCloud'), lnk(e.drive, 'Google Drive'), lnk(e.audio, 'Download')].filter(Boolean).join(' &nbsp;·&nbsp; ')}</div>
+          ${e.notes ? `<div class="d">${esc(e.notes)}</div>` : ''}</div></div>`).join('')
+      || `<div class="muted" style="padding:10px 6px">No episodes match.</div>`;
+  }
+  draw();
+  play(PS.sel, false);
+}
+
 // week-by-week standings don't depend on filters; compute once
 const WEEKLY = (function(){
   const out = {};
@@ -779,6 +886,7 @@ function refresh(){
 }
 readHash();
 refresh();
+renderPodcast();
 show(curTab);
 window.addEventListener('hashchange', () => { const before = JSON.stringify(F), tab = curTab; readHash(); if (JSON.stringify(F) !== before) refresh(); if (curTab !== tab) show(curTab); });
 </script>

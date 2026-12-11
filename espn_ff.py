@@ -716,6 +716,58 @@ def fix_shared_managers(seasons, managers):
                     else "is now listed under its team name"))
 
 
+def load_podcasts(path=None):
+    """Read the optional podcasts.json (league podcast episodes for the Podcast tab).
+
+    The file is optional: if it's missing, the dashboard just has no Podcast tab.
+    Only titles, dates, notes and http(s) links are kept; nothing else is copied.
+    """
+    path = path or os.path.join(HERE, "podcasts.json")
+    if not os.path.exists(path):
+        return None
+    try:
+        with open(path, encoding="utf-8-sig") as f:
+            raw = json.load(f)
+    except (OSError, ValueError) as e:
+        print("Note: couldn't read podcasts.json ({}). Skipping the Podcast tab.".format(e))
+        print("      Tip: look for a missing comma or quote near the line it names.")
+        return None
+    if isinstance(raw, list):
+        raw = {"episodes": raw}
+    if not isinstance(raw, dict):
+        print("Note: podcasts.json isn't in the expected format. Skipping the Podcast tab.")
+        return None
+
+    def text(v, limit=500):
+        return str(v).strip()[:limit] if v not in (None, "") else ""
+
+    def link(v):
+        v = text(v, 2000)
+        return v if v.lower().startswith(("https://", "http://")) else ""
+
+    episodes, skipped = [], 0
+    for e in raw.get("episodes") or []:
+        if not isinstance(e, dict):
+            skipped += 1
+            continue
+        ep = {"title": text(e.get("title"), 200), "date": text(e.get("date"), 40),
+              "season": text(e.get("season"), 20), "notes": text(e.get("notes")),
+              "soundcloud": link(e.get("soundcloud")), "drive": link(e.get("drive")),
+              "audio": link(e.get("audio")), "video": bool(e.get("video"))}
+        if not (ep["soundcloud"] or ep["drive"] or ep["audio"]):
+            skipped += 1
+            continue
+        episodes.append(ep)
+    out = {"title": text(raw.get("title"), 100) or "League Podcast",
+           "about": text(raw.get("about")), "show": link(raw.get("show")), "episodes": episodes}
+    if not episodes and not out["show"]:
+        print("Note: podcasts.json has no episodes with a link. Skipping the Podcast tab.")
+        return None
+    print("Podcast: {} episode(s) added{}.".format(
+        len(episodes), ", {} skipped (no link)".format(skipped) if skipped else ""))
+    return out
+
+
 def write_dashboard(seasons, managers, league_id, platform, out_path):
     """Compute stats and write dashboard.html + dashboard_data.json.
 
@@ -731,6 +783,7 @@ def write_dashboard(seasons, managers, league_id, platform, out_path):
                    "generated": datetime.now().strftime("%Y-%m-%d %H:%M")},
         "managers": {k: v.get("name") for k, v in managers.items()},
         "seasons": seasons, "stats": stats,
+        "podcast": load_podcasts(),
     }
     with open(os.path.join(HERE, "dashboard_template.html"), encoding="utf-8") as f:
         html = f.read()
