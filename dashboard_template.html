@@ -771,7 +771,7 @@ function renderTransactions(){
 }
 
 // ---------- podcast tab (episodes come from podcasts.json; doesn't use the stat filters)
-const PS = {sel: null, season: '', q: '', newest: false};
+const PS = {sel: null, season: '', q: '', newest: false, playing: false};
 function podEmbed(ep){
   // Turn a SoundCloud page link, Google Drive share link or plain audio file link into a player.
   const host = u => { try { return new URL(u).hostname.toLowerCase(); } catch(e){ return ''; } };
@@ -786,12 +786,16 @@ function podEmbed(ep){
   const dv = ep.drive;
   if (dv && /(^|\.)google\.com$/.test(host(dv))){
     const id = (dv.match(/\/d\/([\w-]{10,})/) || dv.match(/[?&]id=([\w-]{10,})/) || [])[1];
-    if (id) return `<iframe ${ep.video ? 'style="aspect-ratio:16/9;height:auto;max-height:70vh"' : 'height="160"'} allow="autoplay; fullscreen" allowfullscreen src="https://drive.google.com/file/d/${esc(id)}/preview" title="${esc(ep.title || 'Podcast')}"></iframe>
-      <div class="note" style="margin:8px 0 0">Not loading? <a href="${esc(dv)}" target="_blank" rel="noopener">Open it in Google Drive</a>.</div>`;
+    const open = `<div class="note" style="margin:8px 0 0">Not playing? <a href="${esc(dv)}" target="_blank" rel="noopener">Open it in Google Drive</a>.</div>`;
+    // Video: Google's own player. Audio: a plain audio player streaming the Drive file
+    // (Google's audio preview doesn't fit in a small frame); if Drive refuses, the error handler in play() swaps in Google's player.
+    if (id) return ep.video
+      ? `<iframe style="aspect-ratio:16/9;height:auto;max-height:70vh" allow="autoplay; fullscreen" allowfullscreen src="https://drive.google.com/file/d/${esc(id)}/preview" title="${esc(ep.title || 'Video')}"></iframe>` + open
+      : `<audio class="pa" controls preload="auto" data-drive="${esc(id)}" src="https://drive.google.com/uc?export=download&amp;id=${esc(id)}"></audio>` + open;
   }
   if (ep.audio) return ep.video
-    ? `<video controls preload="metadata" playsinline src="${esc(ep.audio)}" style="width:100%;max-height:70vh;border-radius:8px;background:#000"${ep._auto ? ' autoplay' : ''}></video>`
-    : `<audio controls preload="none" src="${esc(ep.audio)}"${ep._auto ? ' autoplay' : ''}></audio>`;
+    ? `<video class="pa" controls preload="metadata" playsinline src="${esc(ep.audio)}" style="width:100%;max-height:70vh;border-radius:8px;background:#000"></video>`
+    : `<audio class="pa" controls preload="auto" src="${esc(ep.audio)}"></audio>`;
   const any = sc || dv;
   return any ? `<div class="empty">This link can't play here. <a href="${esc(any)}" target="_blank" rel="noopener">Open the episode</a>.</div>` : '';
 }
@@ -818,8 +822,48 @@ function renderPodcast(){
     }
     player.querySelectorAll('h3 ~ *').forEach(n => n.remove());
     player.appendChild(body);
-    list.querySelectorAll('.ep').forEach(r => r.classList.toggle('on', +r.dataset.i === i));
+    PS.playing = false;
+    const media = body.querySelector('.pa');
+    if (media){
+      media.onplay = () => setPlaying(true);
+      media.onpause = media.onended = () => setPlaying(false);
+      media.onerror = () => {   // Drive wouldn't stream it: fall back to Google's own player
+        if (!media.dataset.drive) return;
+        media.outerHTML = `<iframe height="300" allow="autoplay" src="https://drive.google.com/file/d/${esc(media.dataset.drive)}/preview" title="Episode"></iframe>`;
+        setPlaying(false);
+      };
+      if (auto){ const p = media.play(); if (p && p.catch) p.catch(() => {}); }
+    }
+    const sc = body.querySelector('iframe[src^="https://w.soundcloud.com/"]');
+    if (sc){
+      sc.onload = () => ['play','pause','finish'].forEach(ev => scSend(sc, {method: 'addEventListener', value: ev}));
+      if (auto) PS.playing = true;
+    }
+    setPlaying(PS.playing);
   }
+  function scSend(frame, msg){ try { frame.contentWindow.postMessage(JSON.stringify(msg), 'https://w.soundcloud.com'); } catch(e){} }
+  function setPlaying(on){
+    PS.playing = on;
+    list.querySelectorAll('.ep').forEach(r => {
+      const i = +r.dataset.i, sel = i === PS.sel, b = r.querySelector('.play');
+      r.classList.toggle('on', sel);
+      b.textContent = sel && on ? '❚❚' : eps[i].video ? '🎬' : '▶';
+      b.title = sel && on ? 'Pause' : 'Play';
+    });
+  }
+  function toggle(){   // the list button for the episode that's already loaded: pause / resume
+    const media = player.querySelector('.pa');
+    if (media){ if (media.paused){ const p = media.play(); if (p && p.catch) p.catch(() => {}); } else media.pause(); return; }
+    const sc = player.querySelector('iframe[src^="https://w.soundcloud.com/"]');
+    if (sc){ scSend(sc, {method: PS.playing ? 'pause' : 'play'}); setPlaying(!PS.playing); }
+  }
+  window.addEventListener('message', e => {   // SoundCloud player tells us when it plays or pauses
+    if (e.origin !== 'https://w.soundcloud.com') return;
+    let m; try { m = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch(err){ return; }
+    if (!m || !m.method) return;
+    if (m.method === 'play') setPlaying(true);
+    if (m.method === 'pause' || m.method === 'finish') setPlaying(false);
+  });
 
   const ctl = document.createElement('div'); ctl.className = 'controls';
   ctl.innerHTML = (seasons.length > 1 ? `<label>Season <select id="ps">${opt('', 'All seasons', PS.season)}${seasons.map(s => opt(s, s, PS.season)).join('')}</select></label>` : '') +
@@ -834,7 +878,9 @@ function renderPodcast(){
   ctl.querySelector('#pq').oninput = e => { PS.q = e.target.value; draw(); };
   list.onclick = e => {
     const b = e.target.closest('.play'); if (!b) return;
-    play(+b.closest('.ep').dataset.i, true);
+    const i = +b.closest('.ep').dataset.i;
+    if (i === PS.sel && player.querySelector('.pa, iframe[src^="https://w.soundcloud.com/"]')) return toggle();
+    play(i, true);
     if (window.innerWidth <= 700) player.scrollIntoView({behavior: 'smooth', block: 'start'});
   };
   function draw(){
@@ -850,6 +896,7 @@ function renderPodcast(){
             lnk(e.soundcloud, 'SoundCloud'), lnk(e.drive, 'Google Drive'), lnk(e.audio, 'Download')].filter(Boolean).join(' &nbsp;·&nbsp; ')}</div>
           ${e.notes ? `<div class="d">${esc(e.notes)}</div>` : ''}</div></div>`).join('')
       || `<div class="muted" style="padding:10px 6px">No episodes match.</div>`;
+    setPlaying(PS.playing);
   }
   draw();
   play(PS.sel, false);
