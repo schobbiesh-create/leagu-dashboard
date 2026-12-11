@@ -1,0 +1,54 @@
+# Rebuilds dashboard.html from ESPN every Tuesday during the football season.
+# Your ESPN cookies come from the repository's encrypted Secrets, never from a file.
+name: Update dashboard
+
+on:
+  schedule:
+    # 13:00 UTC on Tuesdays = 8 AM Eastern (9 AM during daylight time),
+    # September through January only.
+    - cron: "0 13 * 9-12,1 2"
+  workflow_dispatch: {}   # adds a "Run workflow" button for manual runs
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-dashboard
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      # Keep downloaded seasons between runs so only the current season re-downloads.
+      - uses: actions/cache@v4
+        with:
+          path: espn_cache
+          key: espn-cache-${{ github.run_id }}
+          restore-keys: espn-cache-
+
+      - name: Build dashboard
+        env:
+          ESPN_LEAGUE_ID: ${{ secrets.ESPN_LEAGUE_ID }}
+          ESPN_S2: ${{ secrets.ESPN_S2 }}
+          ESPN_SWID: ${{ secrets.ESPN_SWID }}
+        run: python espn_ff.py
+
+      - name: Publish if anything changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add dashboard.html
+          if git diff --cached --quiet; then
+            echo "No changes this week."
+          else
+            git commit -m "Weekly dashboard update"
+            git push
+          fi
