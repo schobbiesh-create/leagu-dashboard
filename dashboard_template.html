@@ -69,8 +69,10 @@ td.wrap{white-space:normal;min-width:180px}
 
 .player iframe{width:100%;border:0;border-radius:8px;background:#0b1118;display:block}
 .player audio{width:100%}
-.player .now{font-weight:700;font-size:16px;margin-bottom:8px}
-.player .empty{color:var(--mute);padding:18px 0;text-align:center}
+.player{padding:2px 6px 14px 56px;background:var(--panel2);border-bottom:1px solid var(--line);box-shadow:inset 3px 0 0 var(--accent)}
+.ep.on{border-bottom:0}
+.player .empty{color:var(--mute);padding:8px 0}
+@media (max-width:700px){.player{padding-left:10px}}
 .eps{display:flex;flex-direction:column}
 .ep{display:flex;gap:12px;align-items:center;padding:10px 6px;border-bottom:1px solid var(--line)}
 .ep:last-child{border-bottom:0}
@@ -808,20 +810,23 @@ function renderPodcast(){
   head.innerHTML = POD.about ? `<p class="note">${esc(POD.about)}</p>` : '';
   sec.appendChild(head);
 
-  const player = card('Now playing', '', 'player'); sec.appendChild(player); sec.appendChild(gap());
+  // The player opens right under the episode that was clicked.
+  const player = document.createElement('div'); player.className = 'player';
+  function placePlayer(){
+    const row = PS.sel == null ? null : sec.querySelector(`.ep[data-i="${PS.sel}"]`);
+    if (!row){ player.remove(); return; }
+    if (row.nextSibling === player) return;
+    const media = player.querySelector('.pa'), was = media && !media.paused;
+    row.after(player);
+    if (was){ const p = media.play(); if (p && p.catch) p.catch(() => {}); }   // moving it pauses it
+  }
   function play(i, auto){
     PS.sel = i;
     const body = document.createElement('div');
-    if (i == null){
-      body.innerHTML = POD.show ? podEmbed({soundcloud: POD.show, title: POD.title})
-        : `<div class="empty">Pick an episode below to start listening.</div>`;
-    } else {
-      const ep = Object.assign({_auto: auto}, eps[i]);
-      const meta = [!ep.date && ep.season && 'Season ' + ep.season, ep.date].filter(Boolean).map(esc).join(' · ');
-      body.innerHTML = `<div class="now">${esc(ep.title || 'Episode ' + (i+1))}${meta ? ` <span class="muted" style="font-weight:400;font-size:13px">· ${meta}</span>` : ''}</div>` + podEmbed(ep);
-    }
-    player.querySelectorAll('h3 ~ *').forEach(n => n.remove());
+    if (i != null) body.innerHTML = podEmbed(Object.assign({_auto: auto}, eps[i]));
+    player.innerHTML = '';
     player.appendChild(body);
+    placePlayer();
     PS.playing = false;
     const media = body.querySelector('.pa');
     if (media){
@@ -889,7 +894,7 @@ function renderPodcast(){
     const i = +b.closest('.ep').dataset.i;
     if (i === PS.sel && player.querySelector('.pa, iframe[src^="https://w.soundcloud.com/"]')) return toggle();
     play(i, true);
-    if (window.innerWidth <= 700) player.scrollIntoView({behavior: 'smooth', block: 'start'});
+    player.scrollIntoView({behavior: 'smooth', block: 'nearest'});
   };
   function draw(){
     const q = PS.q.toLowerCase();
@@ -905,6 +910,7 @@ function renderPodcast(){
           ${e.notes ? `<div class="d">${esc(e.notes)}</div>` : ''}</div></div>`;
     list.innerHTML = rows.map(row).join('') || `<div class="muted" style="padding:10px 6px">No episodes match.</div>`;
     vlist.innerHTML = videoEps.map(row).join('');
+    placePlayer();
     setPlaying(PS.playing);
   }
   draw();
