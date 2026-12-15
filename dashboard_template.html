@@ -59,6 +59,13 @@ svg text{fill:var(--mute);font-size:11px}
 .tip{position:fixed;pointer-events:none;background:#000c;color:#fff;padding:6px 9px;border-radius:6px;font-size:12px;display:none;z-index:9}
 .txn-add{color:var(--win)}.txn-drop{color:var(--loss)}.txn-trade{color:var(--link)}
 footer{color:var(--mute);font-size:12px;padding:0 28px 30px}
+.attrib:empty{display:none}
+.attrib{margin-top:10px}
+.attrib a{display:inline-flex;align-items:center;gap:10px;color:var(--link);text-decoration:none;font-size:13px}
+.attrib a:hover{text-decoration:underline}
+.ylogo{display:inline-block;background:#fff;border-radius:6px;padding:4px 7px;line-height:0}
+.ylogo span{display:block;width:176px;height:26px;overflow:hidden}
+.ylogo img{display:block;width:300px;height:300px;max-width:none;margin:-137px 0 0 -62px}
 .bar{position:sticky;top:0;z-index:5;background:var(--bg)}
 .filters{display:flex;gap:10px 16px;align-items:center;flex-wrap:wrap;padding:10px 28px;border-bottom:1px solid var(--line);background:var(--panel)}
 .filters label,.controls label{display:inline-flex;gap:6px;align-items:center;color:var(--mute);font-size:11px;text-transform:uppercase;letter-spacing:.8px}
@@ -92,9 +99,40 @@ td.wrap{white-space:normal;min-width:180px}
 .ep .m a:hover,.player a:hover{text-decoration:underline}
 .ep .d{font-size:12.5px;color:var(--mute);margin-top:3px;white-space:normal}
 @media (max-width:700px){.bar{position:static}.filters{padding:10px 16px}main{padding:14px 10px 40px}header,nav{padding-left:16px;padding-right:16px}body{font-size:13px}h1{font-size:22px}.logo svg{width:68px}.navlogo{display:none}.brand{gap:12px}.card{padding:12px 10px}.grid{gap:12px}th,td{padding:5px 6px;white-space:normal}td.wrap{min-width:0}.pill{white-space:nowrap}.tiles{grid-template-columns:repeat(2,1fr);gap:10px}.tile .v{font-size:18px}.filters label{flex-wrap:wrap}footer{padding:0 16px 24px}}
+
+/* Scores and news banner (live from ESPN's public feeds, loaded in the viewer's browser) */
+.ticker{display:flex;align-items:stretch;background:#0b1118;border-bottom:1px solid var(--line);font-size:13px;height:36px}
+.ticker[hidden]{display:none}
+.tk-lbl{flex:none;display:flex;align-items:center;gap:6px;padding:0 10px 0 28px;background:var(--panel);border-right:1px solid var(--line)}
+.tk-lbl b{color:var(--accent);font-size:11px;letter-spacing:1.2px;text-transform:uppercase}
+.tk-lbl select{padding:2px 4px;font-size:12px;border-radius:5px}
+.tk-view{flex:1;min-width:0;overflow:hidden;position:relative;display:flex;align-items:center}
+.tk-view::after{content:"";position:absolute;right:0;top:0;bottom:0;width:28px;background:linear-gradient(90deg,transparent,#0b1118);pointer-events:none}
+.tk-track{display:flex;width:max-content;white-space:nowrap;will-change:transform;animation:tk-roll var(--tk-dur,60s) linear infinite}
+.ticker:hover .tk-track,.ticker.paused .tk-track{animation-play-state:paused}
+@keyframes tk-roll{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+.tk-item{display:inline-flex;align-items:center;gap:6px;padding:0 16px;border-right:1px solid var(--line);color:var(--ink);text-decoration:none}
+a.tk-item:hover{color:var(--link)}
+.tk-item .tk-w{font-weight:700}
+.tk-item .tk-x{color:var(--mute)}
+.tk-item .tk-st{color:var(--mute);font-size:11.5px}
+.tk-item.live .tk-st{color:var(--loss);font-weight:700}
+.tk-item.live .tk-st::before{content:"● "}
+.tk-tag{font-size:10px;font-weight:800;letter-spacing:1px;text-transform:uppercase;padding:1px 6px;border-radius:99px;background:var(--panel2);color:var(--accent)}
+.tk-tag.news{background:#24405c;color:#bfe0ff}
+.tk-msg{padding:0 16px;color:var(--mute)}
+.tk-btn{flex:none;width:36px;background:var(--panel);border:0;border-left:1px solid var(--line);color:var(--mute);cursor:pointer;font-size:12px}
+.tk-btn:hover{color:var(--accent)}
+@media (prefers-reduced-motion:reduce){.tk-track{animation:none}.tk-view{overflow-x:auto}.tk-view::after{display:none}}
+@media (max-width:700px){.tk-lbl{padding-left:12px}.tk-lbl b{display:none}.tk-lbl select{max-width:92px}.ticker{font-size:12.5px}}
 </style>
 </head>
 <body>
+<div class="ticker" id="ticker" hidden>
+  <div class="tk-lbl"><b>Scores &amp; News</b><select id="tkSport" aria-label="Sport for the scores and news banner"></select></div>
+  <div class="tk-view" id="tkView"><div class="tk-track" id="tkTrack"></div></div>
+  <button class="tk-btn" id="tkPause" title="Pause the banner" aria-label="Pause the banner">❚❚</button>
+</div>
 <header>
   <div class="brand"><!--__LOGO__--><h1><small>League History</small><span id="lname"></span></h1></div>
   <div class="gen" id="gen"></div>
@@ -126,7 +164,7 @@ td.wrap{white-space:normal;min-width:180px}
   <section id="transactions"></section>
   <section id="podcast"></section>
 </main>
-<footer id="foot">Built from ESPN fantasy data. Scores from multi-week playoff matchups and consolation games are left out of single-game records.</footer>
+<footer id="foot"><span id="footsrc">Built from ESPN fantasy data.</span> Scores from multi-week playoff matchups and consolation games are left out of single-game records.<div class="attrib"><!--__ATTRIBUTION__--></div></footer>
 <div class="tip" id="tip"></div>
 <script id="league-data" type="application/json">/*__DATA__*/null</script>
 <script>
@@ -153,7 +191,8 @@ const byName = (a, b) => mname(a).localeCompare(mname(b));
 $('#lname').textContent = D.league.name;
 const PLATFORM = D.league.platform || 'ESPN';
 const HAS_PROJ = D.seasons.some(s => s.teams.some(t => t.projRank));
-$('#foot').textContent = $('#foot').textContent.replace('ESPN', PLATFORM);
+$('#footsrc').textContent = $('#footsrc').textContent.replace('ESPN', PLATFORM);
+if ($('.attrib a')) $('#footsrc').remove(); // the required credit line replaces it
 $('#gen').textContent = `${ALL_YEARS[0]}–${ALL_YEARS[ALL_YEARS.length-1]} · updated ${D.league.generated}`;
 
 // ---------- global filters (saved in the link, so a filtered view can be shared)
@@ -968,6 +1007,131 @@ show(curTab);
 window.addEventListener('load', () => setTimeout(() => window.scrollTo(0, 0), 0));
 window.scrollTo(0, 0);
 window.addEventListener('hashchange', () => { const before = JSON.stringify(F), tab = curTab; readHash(); if (JSON.stringify(F) !== before) refresh(); if (curTab !== tab) show(curTab); });
+// ---- Scores and news banner --------------------------------------------------
+// Pulls live scores and headlines from ESPN's public (no sign-in) scoreboard and
+// news feeds, straight from the viewer's browser. Nothing from the league data or
+// config is sent anywhere. If the feeds can't be reached, the banner stays hidden.
+(function ticker(){
+  const SPORTS = [
+    ['nfl', 'NFL', 'football/nfl'],
+    ['ncaaf', 'College football', 'football/college-football'],
+    ['nba', 'NBA', 'basketball/nba'],
+    ['ncaam', 'College hoops', 'basketball/mens-college-basketball'],
+    ['nhl', 'NHL', 'hockey/nhl'],
+    ['mlb', 'MLB', 'baseball/mlb'],
+  ];
+  const API = 'https://site.api.espn.com/apis/site/v2/sports/';
+  const box = document.getElementById('ticker'), track = document.getElementById('tkTrack');
+  const pick = document.getElementById('tkSport'), pauseBtn = document.getElementById('tkPause');
+  if (!box || !window.fetch) return;
+  let sport = 'nfl';
+  try { const s = localStorage.getItem('tkSport'); if (SPORTS.some(x => x[0] === s)) sport = s; } catch (e) {}
+  pick.innerHTML = SPORTS.map(([k, n]) => `<option value="${k}">${esc(n)}</option>`).join('');
+  pick.value = sport;
+  let scores = [], news = [], timer = null, newsAt = 0, failed = 0, lastHtml = '';
+
+  const safeUrl = u => /^https:\/\/([a-z0-9-]+\.)*espn\.com\//i.test(u || '') ? u : '';
+  const getJSON = url => fetch(url, {cache: 'no-store'}).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
+
+  function when(iso){
+    const d = new Date(iso);
+    if (isNaN(d)) return '';
+    const now = new Date(), days = Math.round((new Date(d).setHours(0,0,0,0) - new Date(now).setHours(0,0,0,0)) / 864e5);
+    const t = d.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
+    if (days === 0) return 'Today ' + t;
+    if (days === 1) return 'Tomorrow ' + t;
+    if (days > 1 && days < 7) return d.toLocaleDateString([], {weekday: 'short'}) + ' ' + t;
+    return d.toLocaleDateString([], {month: 'short', day: 'numeric'}) + ' ' + t;
+  }
+
+  function parseScores(j){
+    return (j.events || []).map(ev => {
+      const c = (ev.competitions || [])[0] || {}, st = (ev.status || c.status || {}).type || {};
+      const tm = c.competitors || [];
+      const away = tm.find(t => t.homeAway === 'away') || tm[0], home = tm.find(t => t.homeAway === 'home') || tm[1];
+      if (!away || !home) return null;
+      const ab = t => (t.team && (t.team.abbreviation || t.team.shortDisplayName)) || '?';
+      const state = st.state || 'pre';
+      const link = (ev.links || []).find(l => (l.rel || []).includes('summary')) || (ev.links || [])[0] || {};
+      return {
+        state, away: ab(away), home: ab(home), as: away.score, hs: home.score,
+        aw: !!away.winner, hw: !!home.winner,
+        status: state === 'pre' ? when(ev.date) : (st.shortDetail || st.detail || ''),
+        url: safeUrl(link.href), date: ev.date || '',
+      };
+    }).filter(Boolean).sort((a, b) => ({in: 0, pre: 1, post: 2}[a.state] ?? 3) - ({in: 0, pre: 1, post: 2}[b.state] ?? 3) || String(a.date).localeCompare(String(b.date)));
+  }
+
+  function parseNews(j){
+    return (j.articles || []).filter(a => a.headline).slice(0, 12).map(a => ({
+      text: a.headline, url: safeUrl(a.links && a.links.web && a.links.web.href),
+    }));
+  }
+
+  function item(inner, url, cls){
+    cls = 'tk-item' + (cls ? ' ' + cls : '');
+    return url ? `<a class="${cls}" href="${esc(url)}" target="_blank" rel="noopener">${inner}</a>` : `<span class="${cls}">${inner}</span>`;
+  }
+
+  function render(){
+    const label = (SPORTS.find(x => x[0] === sport) || SPORTS[0])[1];
+    const parts = scores.map(g => {
+      const score = g.state === 'pre'
+        ? `${esc(g.away)} <span class="tk-x">@</span> ${esc(g.home)}`
+        : `<span class="${g.aw ? 'tk-w' : ''}">${esc(g.away)} ${esc(g.as ?? '')}</span> <span class="tk-x">@</span> <span class="${g.hw ? 'tk-w' : ''}">${esc(g.home)} ${esc(g.hs ?? '')}</span>`;
+      return item(`${score} <span class="tk-st">${esc(g.status)}</span>`, g.url, g.state === 'in' ? 'live' : '');
+    });
+    if (news.length) {
+      parts.push(`<span class="tk-item"><span class="tk-tag news">${esc(label)} News</span></span>`);
+      news.forEach(n => parts.push(item(esc(n.text), n.url)));
+    }
+    if (!parts.length) parts.push(`<span class="tk-msg">No ${esc(label)} games or news right now.</span>`);
+    const one = parts.join('');
+    if (one === lastHtml) return;   // nothing changed: don't restart the scroll
+    lastHtml = one;
+    const copy = one.replace(/<a /g, '<a tabindex="-1" aria-hidden="true" ');
+    box.hidden = false;
+    track.innerHTML = one;
+    // Repeat a short list until it fills the bar, then double it for a seamless loop.
+    const view = document.getElementById('tkView').clientWidth || 1, w1 = track.scrollWidth || 1;
+    const reps = Math.min(8, Math.max(1, Math.ceil(view / w1)));
+    const unit = one + copy.repeat(reps - 1);
+    track.innerHTML = unit + copy.repeat(reps);
+    track.style.setProperty('--tk-dur', Math.max(20, Math.round(w1 * reps / 55)) + 's');   // ~55 px per second
+  }
+
+  async function load(force){
+    clearTimeout(timer);
+    const path = (SPORTS.find(x => x[0] === sport) || SPORTS[0])[2];
+    const wantNews = force || Date.now() - newsAt > 10 * 60e3;
+    const [s, n] = await Promise.allSettled([
+      getJSON(API + path + '/scoreboard'),
+      wantNews ? getJSON(API + path + '/news?limit=12') : Promise.resolve(null),
+    ]);
+    if (s.status === 'fulfilled') scores = parseScores(s.value); else if (force) scores = [];
+    if (n.status === 'fulfilled' && n.value) { news = parseNews(n.value); newsAt = Date.now(); } else if (force && n.status === 'rejected') news = [];
+    if (s.status === 'rejected' && (!wantNews || n.status === 'rejected')) {
+      failed++;
+      if (!lastHtml) { box.hidden = true; if (failed > 2) return; }   // feeds unreachable: stay out of the way
+    } else { failed = 0; render(); }
+    const live = scores.some(g => g.state === 'in');
+    timer = setTimeout(load, live ? 30e3 : 5 * 60e3);   // refresh every 30 s during live games
+  }
+
+  pick.addEventListener('change', () => {
+    sport = pick.value;
+    try { localStorage.setItem('tkSport', sport); } catch (e) {}
+    lastHtml = ''; load(true);
+  });
+  pauseBtn.addEventListener('click', () => {
+    const p = box.classList.toggle('paused');
+    pauseBtn.textContent = p ? '▶' : '❚❚';
+    pauseBtn.title = p ? 'Play the banner' : 'Pause the banner';
+    pauseBtn.setAttribute('aria-label', pauseBtn.title);
+  });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && lastHtml) load(); });
+  load(true);
+})();
 </script>
 </body>
 </html>
