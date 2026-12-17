@@ -121,6 +121,10 @@ If your league has a podcast, the dashboard can show a **Podcast** tab with a bu
 4. Re-run the script. It prints `Podcast: N episode(s) added.` If `podcasts.json` is missing, there's simply no Podcast tab. If it has a typo, the script says so and builds the rest of the dashboard anyway.
 5. If you use the GitHub auto-update, upload `podcasts.json` to the repository too (it holds only titles and public links, nothing secret). Then click **Actions → Update dashboard → Run workflow**, or wait for the next Tuesday run.
 
+### Optional: looping video banner
+
+Put a short, silent clip named `banner.mp4` (5–10 seconds, ideally under 5 MB) next to the script and re-run it. It plays on a loop behind the league name, dimmed so the text stays readable. Upload `banner.mp4` to the GitHub repository too, next to `dashboard.html`. Viewers who turn on "reduce motion" in their system settings see the plain header.
+
 ### Optional: add a league logo
 
 Put a `logo.svg` file next to the script and re-run it. The logo shows in the header next to the league name, as the browser-tab icon, and (on computers) as a small logo in the tab bar once you scroll down. Click that small logo to jump back to the top. To use a different image for the tab, add `logo-icon.svg` too. With no logo file, the dashboard looks the same as before. If you use the GitHub auto-update, upload `logo.svg` to the repository too.

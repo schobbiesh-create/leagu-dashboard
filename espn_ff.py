@@ -803,12 +803,15 @@ def load_logo():
     return header, fav
 
 
-def write_dashboard(seasons, managers, league_id, platform, out_path):
-    """Compute stats and write dashboard.html + dashboard_data.json.
+def write_dashboard(seasons, managers, league_id, platform, out_path,
+                    attribution_html="", save_json=True, private=False):
+    """Compute stats and write dashboard.html (+ dashboard_data.json if save_json).
 
     Shared by espn_ff.py, sleeper_ff.py and yahoo_ff.py: each one turns its
     site's data into the same season shape (see normalise()) and calls this.
     Nothing passed in here may contain cookies or tokens.
+    attribution_html: credit line a data provider requires, shown in the footer.
+    private: mark the page "noindex" so search engines skip it if it ever gets online.
     """
     fix_shared_managers(seasons, managers)
     stats = analyse(seasons, managers)
@@ -824,12 +827,26 @@ def write_dashboard(seasons, managers, league_id, platform, out_path):
         html = f.read()
     blob = json.dumps(model, separators=(",", ":")).replace("</", "<\\/")
     logo_html, favicon_html = load_logo()
+    # Optional looping video behind the header: banner.mp4 next to the script. It isn't
+    # embedded (too big); dashboard.html points at banner.mp4 in the same folder/repo.
+    banner = ""
+    if os.path.exists(os.path.join(HERE, "banner.mp4")):
+        banner = ('<video class="hero-vid" src="banner.mp4" autoplay muted loop playsinline '
+                  'preload="auto" aria-hidden="true"></video>')
+        html = html.replace("<header>", '<header class="hero">', 1)
+        print("Banner video: added (upload banner.mp4 next to dashboard.html).")
+    html = html.replace("<!--__BANNER__-->", banner)
     html = html.replace("<!--__LOGO__-->", logo_html).replace("<!--__FAVICON__-->", favicon_html)
+    html = html.replace("<!--__ATTRIBUTION__-->", attribution_html)
+    if private:
+        html = html.replace('<meta charset="utf-8">',
+                            '<meta charset="utf-8">\n<meta name="robots" content="noindex,nofollow">', 1)
     html = html.replace("/*__DATA__*/null", blob).replace("__LEAGUE_NAME__", htmlmod.escape(league_name))
     with open(out_path, "w", encoding="utf-8") as f:
         f.write(html)
-    with open(os.path.splitext(out_path)[0] + "_data.json", "w", encoding="utf-8") as f:
-        json.dump(model, f, indent=1)
+    if save_json:
+        with open(os.path.splitext(out_path)[0] + "_data.json", "w", encoding="utf-8") as f:
+            json.dump(model, f, indent=1)
     print("\nDone. Open {} in your browser.".format(out_path))
 
 if __name__ == "__main__":
