@@ -7,13 +7,14 @@
 <!--__FAVICON__-->
 <style>
 :root{
+  --side:max(28px,calc((100% - 1400px) / 2 + 28px)); /* centers content on wide screens */
   --bg:#0f1720; --panel:#16212d; --panel2:#1c2a39; --line:#2a3b4d; --ink:#e8eef4;
   --mute:#93a4b6; --accent:#f2b33d; --win:#4cc38a; --loss:#ef6b6b; --link:#7cc4ff;
 }
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);
   font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
-header{padding:22px 28px 0;display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap}
+header{padding:22px var(--side) 0;display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap}
 /* optional looping video behind the header (banner.mp4 next to dashboard.html) */
 header.hero{position:relative;overflow:hidden;padding-top:34px;padding-bottom:22px;min-height:230px;height:230px}
 header.hero>*:not(.hero-vid){position:relative;z-index:1}
@@ -29,11 +30,11 @@ h1{margin:0;font-size:26px;letter-spacing:.3px}
 .bar.stuck .navlogo{width:40px;opacity:1;margin-right:8px}
 h1 small{display:block;font-size:12px;color:var(--mute);font-weight:500;letter-spacing:1.5px;text-transform:uppercase;margin-bottom:4px}
 .gen{color:var(--mute);font-size:12px}
-nav{display:flex;gap:4px;padding:16px 28px 0;border-bottom:1px solid var(--line);overflow-x:auto}
+nav{display:flex;gap:4px;padding:16px var(--side) 0;border-bottom:1px solid var(--line);overflow-x:auto}
 nav button{background:none;border:0;color:var(--mute);font:inherit;font-weight:600;padding:10px 14px;cursor:pointer;
   border-bottom:3px solid transparent;white-space:nowrap}
 nav button.on{color:var(--ink);border-color:var(--accent)}
-main{padding:22px 28px 60px;max-width:1400px}
+main{padding:22px var(--side) 60px}
 section{display:none}section.on{display:block}
 .grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr))}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 18px;overflow:auto}
@@ -66,7 +67,7 @@ select,input{background:var(--panel2);color:var(--ink);border:1px solid var(--li
 svg text{fill:var(--mute);font-size:11px}
 .tip{position:fixed;pointer-events:none;background:#000c;color:#fff;padding:6px 9px;border-radius:6px;font-size:12px;display:none;z-index:9}
 .txn-add{color:var(--win)}.txn-drop{color:var(--loss)}.txn-trade{color:var(--link)}
-footer{color:var(--mute);font-size:12px;padding:0 28px 30px}
+footer{color:var(--mute);font-size:12px;padding:0 var(--side) 30px}
 .attrib:empty{display:none}
 .attrib{margin-top:10px}
 .attrib a{display:inline-flex;align-items:center;gap:10px;color:var(--link);text-decoration:none;font-size:13px}
@@ -75,7 +76,7 @@ footer{color:var(--mute);font-size:12px;padding:0 28px 30px}
 .ylogo span{display:block;width:176px;height:26px;overflow:hidden}
 .ylogo img{display:block;width:300px;height:300px;max-width:none;margin:-137px 0 0 -62px}
 .bar{position:sticky;top:0;z-index:5;background:var(--bg)}
-.filters{display:flex;gap:10px 16px;align-items:center;flex-wrap:wrap;padding:10px 28px;border-bottom:1px solid var(--line);background:var(--panel)}
+.filters{display:flex;gap:10px 16px;align-items:center;flex-wrap:wrap;padding:10px var(--side);border-bottom:1px solid var(--line);background:var(--panel)}
 .filters label,.controls label{display:inline-flex;gap:6px;align-items:center;color:var(--mute);font-size:11px;text-transform:uppercase;letter-spacing:.8px}
 .filters select,.controls select,.controls input{font-size:14px;text-transform:none;letter-spacing:0}
 .filters .ft{font-size:11px;text-transform:uppercase;letter-spacing:1.2px;color:var(--accent);font-weight:700}
@@ -260,6 +261,13 @@ $('#fLink').onclick = () => {
 };
 
 // ---------- tabs
+// Banner video: jump back to the start just before the end, so the loop has no blank blink.
+(function(){
+  const v = document.querySelector('.hero-vid'); if (!v) return;
+  const tick = () => { if (v.duration && v.duration - v.currentTime < 0.25) v.currentTime = 0.04;
+    (v.requestVideoFrameCallback ? v.requestVideoFrameCallback.bind(v) : requestAnimationFrame)(tick); };
+  tick();
+})();
 $('#nav').innerHTML = TABS.map(([id,l]) => `<button data-t="${id}">${l}</button>`).join('');
 // League logo (if there is one): a small copy appears in the tab bar once the header scrolls away.
 (function(){

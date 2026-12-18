@@ -831,8 +831,11 @@ def write_dashboard(seasons, managers, league_id, platform, out_path,
     # embedded (too big); dashboard.html points at banner.mp4 in the same folder/repo.
     banner = ""
     if os.path.exists(os.path.join(HERE, "banner.mp4")):
-        banner = ('<video class="hero-vid" src="banner.mp4" autoplay muted loop playsinline '
-                  'preload="auto" aria-hidden="true"></video>')
+        import hashlib
+        with open(os.path.join(HERE, "banner.mp4"), "rb") as f:
+            ver = hashlib.md5(f.read()).hexdigest()[:8]   # new clip = new address, so browsers don't reuse an old copy
+        banner = ('<video class="hero-vid" src="banner.mp4?v={}" autoplay muted loop playsinline '
+                  'preload="auto" aria-hidden="true"></video>').format(ver)
         html = html.replace("<header>", '<header class="hero">', 1)
         print("Banner video: added (upload banner.mp4 next to dashboard.html).")
     html = html.replace("<!--__BANNER__-->", banner)
