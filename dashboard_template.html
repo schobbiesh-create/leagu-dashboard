@@ -145,6 +145,10 @@ a.tk-item:hover{color:var(--link)}
 .tk-btn:hover{color:var(--accent)}
 @media (prefers-reduced-motion:reduce){.tk-track{animation:none}.tk-view{overflow-x:auto}.tk-view::after{display:none}}
 @media (max-width:700px){.tk-lbl{padding-left:12px}.tk-lbl b{display:none}.tk-lbl select{max-width:92px}.ticker{font-size:12.5px}}
+.info{display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;margin-left:5px;padding:0;border:1px solid var(--mute);border-radius:50%;background:none;color:var(--mute);font:italic 600 10px/1 Georgia,serif;cursor:pointer;vertical-align:1px}
+.info:hover,.info:focus-visible{border-color:var(--accent);color:var(--accent);outline:none}
+.hint{position:absolute;z-index:60;display:none;padding:10px 12px;background:var(--panel2,#1c2a38);border:1px solid var(--accent);border-radius:8px;color:var(--ink);font-size:13px;line-height:1.45;text-transform:none;letter-spacing:0;font-weight:400;box-shadow:0 8px 24px rgba(0,0,0,.45)}
+.hint.on{display:block}
 </style>
 </head>
 <body>
@@ -316,15 +320,33 @@ function table(rows, cols, opts={}){
     }
     if (opts.rank) r.forEach((x,i) => x._rank = i+1);
     const head = (opts.rank ? '<th class="n">#</th>' : '') + cols.map(([k,l,o={}]) =>
-      `<th data-k="${k}" class="${o.num?'n':''} ${k===sortKey?'sorted'+(asc?' asc':''):''}">${l}</th>`).join('');
+      `<th data-k="${k}" class="${o.num?'n':''} ${k===sortKey?'sorted'+(asc?' asc':''):''}">${l}${o.tip ? `<button type="button" class="info" aria-label="What is ${esc(String(l).replace(/<[^>]*>/g,''))}?" data-tip="${esc(o.tip)}">i</button>` : ''}</th>`).join('');
     const body = r.map(x => '<tr>' + (opts.rank ? `<td class="n muted">${x._rank}</td>` : '') + cols.map(([k,l,o={}]) =>
       `<td class="${o.num?'n':''} ${o.cls?o.cls(x):''}">${o.fmt ? o.fmt(x) : o.num ? fmt(x[k]) : esc(x[k])}</td>`).join('') + '</tr>').join('');
     wrap.innerHTML = `<table><thead><tr>${head}</tr></thead><tbody>${body || `<tr><td class="muted" colspan="99">Nothing matches these filters</td></tr>`}</tbody></table>`;
+    wrap.querySelectorAll('button.info').forEach(b => b.onclick = e => { e.stopPropagation(); showHint(b); });
     wrap.querySelectorAll('th[data-k]').forEach(th => th.onclick = () => {
       const k = th.dataset.k; if (k === sortKey) asc = !asc; else { sortKey = k; asc = false; } render(); });
   }
   render(); return wrap;
 }
+// ---------- column explainer pop-up (click/tap the little "i" in a table header)
+const hint = document.createElement('div'); hint.className = 'hint'; hint.setAttribute('role','tooltip');
+document.body.appendChild(hint);
+let hintFor = null;
+function hideHint(){ hint.classList.remove('on'); hintFor = null; }
+function showHint(btn){
+  if (hintFor === btn) return hideHint();
+  hintFor = btn; hint.textContent = btn.dataset.tip; hint.classList.add('on');
+  const r = btn.getBoundingClientRect(), w = Math.min(280, innerWidth - 24);
+  hint.style.width = w + 'px';
+  hint.style.left = Math.max(12, Math.min(innerWidth - w - 12, r.left + r.width/2 - w/2)) + scrollX + 'px';
+  hint.style.top = r.bottom + 8 + scrollY + 'px';
+}
+document.addEventListener('click', e => { if (hintFor && !hint.contains(e.target)) hideHint(); });
+addEventListener('scroll', () => hintFor && hideHint(), {passive:true});
+addEventListener('resize', hideHint);
+addEventListener('keydown', e => { if (e.key === 'Escape') hideHint(); });
 function card(title, content, extra=''){
   const c = document.createElement('div'); c.className = 'card ' + extra;
   c.innerHTML = `<h3>${title}</h3>`; if (typeof content === 'string') c.innerHTML += content; else c.appendChild(content);
@@ -1133,14 +1155,17 @@ function renderShame(){
     S.busts[0] ? tile('Biggest draft bust', esc(S.busts[0].player), `${esc(S.busts[0].manager)} · pick ${S.busts[0].pick}, ${S.busts[0].year}`) : '',
   ].join('');
   sec.appendChild(tiles);
-  sec.appendChild(grid(
-    card('Shame leaderboard', table(S.board, [['manager','Manager'],
-      ['turds','💩 Weekly Turds',{num:1}],['coulda','🪑 Coulda won',{num:1}],['eggs','🥚 Goose eggs',{num:1}],
-      ['busts','💸 Busts',{num:1}],['last','🚽 Last place',{num:1}],['score','Shame pts',{num:1}]], {sort:'score', rank:1})),
-    card('🚽 Toilet Bowl: last-place finishes', table(S.lastPlace, [['year','Year'],['manager','Manager'],['team','Team'],
-      ['record','Record'],['pf','PF',{num:1}]], {sort:'year'}))
-  ));
-  sec.appendChild(note('Shame points: 5 per last-place finish, 2 per Weekly Turd, Coulda-won loss or top-15 draft bust, and 1 per Goose egg. Busts only count finished seasons.'));
+  sec.appendChild(card('Shame leaderboard', table(S.board, [['manager','Manager'],
+      ['turds','💩 Weekly Turds',{num:1, tip:'Weeks you had the lowest score in the whole league (regular season). 2 shame points each.'}],
+      ['coulda','🪑 Coulda won',{num:1, tip:'Losses by 10 points or less while 40+ points sat on your bench. Your lineup lost that one, not your team. 2 shame points each.'}],
+      ['eggs','🥚 Goose eggs',{num:1, tip:'Starters who scored 0 or less for you. A defense only counts if it scored -5 or worse. 1 shame point each.'}],
+      ['busts','💸 Busts',{num:1, tip:'Your round 1 to 3 picks that landed in the league\'s 15 worst draft busts: the most points below what that draft slot usually scores. Finished seasons only. 2 shame points each.'}],
+      ['last','🚽 Last place',{num:1, tip:'Seasons you finished dead last. 5 shame points each.'}],
+      ['score','Shame pts',{num:1, tip:'The total: 2 per Weekly Turd, Coulda-won loss and bust, 1 per Goose egg, 5 per last-place finish. Highest score = most shameful.'}]], {sort:'score', rank:1})));
+  sec.appendChild(note('Shame points: 5 per last-place finish, 2 per Weekly Turd, Coulda-won loss or top-15 draft bust, and 1 per Goose egg. Busts only count finished seasons. Tap the ⓘ next to a column for what it means.'));
+  sec.appendChild(gap());
+  sec.appendChild(card('🚽 Toilet Bowl: last-place finishes', table(S.lastPlace, [['year','Year'],['manager','Manager'],['team','Team'],
+      ['record','Record'],['pf','PF',{num:1}]], {sort:'year'})));
   sec.appendChild(grid(
     card('🪑 Coulda won: lost by 10 or less with 40+ on the bench', table(S.coulda.slice(0, n), [['year','When',{fmt:wk}],['manager','Manager'],
       ['pts','Pts',{num:1}],['vs','Lost to'],['margin','Lost by',{num:1}],['bench','Bench pts',{num:1}]], {sort:'margin', asc:true})),
