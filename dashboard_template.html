@@ -145,8 +145,8 @@ a.tk-item:hover{color:var(--link)}
 .tk-btn:hover{color:var(--accent)}
 @media (prefers-reduced-motion:reduce){.tk-track{animation:none}.tk-view{overflow-x:auto}.tk-view::after{display:none}}
 @media (max-width:700px){.tk-lbl{padding-left:12px}.tk-lbl b{display:none}.tk-lbl select{max-width:92px}.ticker{font-size:12.5px}}
-.info{display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;margin-left:5px;padding:0;border:1px solid var(--mute);border-radius:50%;background:none;color:var(--mute);font:italic 600 10px/1 Georgia,serif;cursor:pointer;vertical-align:1px}
-.info:hover,.info:focus-visible{border-color:var(--accent);color:var(--accent);outline:none}
+.colinfo{display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;margin-left:5px;padding:0;border:1px solid var(--mute);border-radius:50%;background:none;color:var(--mute);font:italic 600 10px/1 Georgia,serif;cursor:pointer;vertical-align:1px}
+.colinfo:hover,.colinfo:focus-visible{border-color:var(--accent);color:var(--accent);outline:none}
 .hint{position:absolute;z-index:60;display:none;padding:10px 12px;background:var(--panel2,#1c2a38);border:1px solid var(--accent);border-radius:8px;color:var(--ink);font-size:13px;line-height:1.45;text-transform:none;letter-spacing:0;font-weight:400;box-shadow:0 8px 24px rgba(0,0,0,.45)}
 .hint.on{display:block}
 </style>
@@ -320,11 +320,11 @@ function table(rows, cols, opts={}){
     }
     if (opts.rank) r.forEach((x,i) => x._rank = i+1);
     const head = (opts.rank ? '<th class="n">#</th>' : '') + cols.map(([k,l,o={}]) =>
-      `<th data-k="${k}" class="${o.num?'n':''} ${k===sortKey?'sorted'+(asc?' asc':''):''}">${l}${o.tip ? `<button type="button" class="info" aria-label="What is ${esc(String(l).replace(/<[^>]*>/g,''))}?" data-tip="${esc(o.tip)}">i</button>` : ''}</th>`).join('');
+      `<th data-k="${k}" class="${o.num?'n':''} ${k===sortKey?'sorted'+(asc?' asc':''):''}">${l}${o.tip ? `<button type="button" class="colinfo" aria-label="What is ${esc(String(l).replace(/<[^>]*>/g,''))}?" data-tip="${esc(o.tip)}">i</button>` : ''}</th>`).join('');
     const body = r.map(x => '<tr>' + (opts.rank ? `<td class="n muted">${x._rank}</td>` : '') + cols.map(([k,l,o={}]) =>
       `<td class="${o.num?'n':''} ${o.cls?o.cls(x):''}">${o.fmt ? o.fmt(x) : o.num ? fmt(x[k]) : esc(x[k])}</td>`).join('') + '</tr>').join('');
     wrap.innerHTML = `<table><thead><tr>${head}</tr></thead><tbody>${body || `<tr><td class="muted" colspan="99">Nothing matches these filters</td></tr>`}</tbody></table>`;
-    wrap.querySelectorAll('button.info').forEach(b => b.onclick = e => { e.stopPropagation(); showHint(b); });
+    wrap.querySelectorAll('button.colinfo').forEach(b => b.onclick = e => { e.stopPropagation(); showHint(b); });
     wrap.querySelectorAll('th[data-k]').forEach(th => th.onclick = () => {
       const k = th.dataset.k; if (k === sortKey) asc = !asc; else { sortKey = k; asc = false; } render(); });
   }
