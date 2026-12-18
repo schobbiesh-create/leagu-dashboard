@@ -18,9 +18,9 @@ header{padding:22px var(--side) 0;display:flex;align-items:flex-end;justify-cont
 /* optional looping video behind the header (banner.mp4 next to dashboard.html) */
 header.hero{position:relative;overflow:hidden;padding-top:34px;padding-bottom:22px;min-height:230px;height:230px}
 header.hero>*:not(.hero-vid){position:relative;z-index:1}
-.hero-vid{position:absolute;top:0;left:50%;transform:translateX(-50%);height:100%;width:min(100%,640px);object-fit:cover;object-position:center 55%;z-index:0;opacity:.7;-webkit-mask-image:linear-gradient(90deg,transparent,#000 22%,#000 78%,transparent);mask-image:linear-gradient(90deg,transparent,#000 22%,#000 78%,transparent)}
+.hero-vid{position:absolute;top:0;left:50%;transform:translateX(-50%);height:100%;width:min(100%,640px);object-fit:cover;object-position:center 55%;z-index:0;opacity:.85;-webkit-mask-image:linear-gradient(90deg,transparent,#000 22%,#000 78%,transparent);mask-image:linear-gradient(90deg,transparent,#000 22%,#000 78%,transparent)}
 header.hero::after{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;
-  background:linear-gradient(90deg,rgba(15,23,32,.85) 0%,rgba(15,23,32,.3) 40%,rgba(15,23,32,.3) 60%,rgba(15,23,32,.6) 100%),linear-gradient(0deg,var(--bg) 0%,rgba(15,23,32,0) 25%)}
+  background:linear-gradient(90deg,rgba(15,23,32,.85) 0%,rgba(15,23,32,.15) 40%,rgba(15,23,32,.15) 60%,rgba(15,23,32,.6) 100%),linear-gradient(0deg,var(--bg) 0%,rgba(15,23,32,0) 25%)}
 header.hero h1,header.hero .gen{text-shadow:0 1px 6px #000}
 @media (prefers-reduced-motion:reduce){.hero-vid{display:none}}
 h1{margin:0;font-size:26px;letter-spacing:.3px}
@@ -118,7 +118,7 @@ td.wrap{white-space:normal;min-width:180px}
 .ep .m a,.player a{color:var(--link);text-decoration:none}
 .ep .m a:hover,.player a:hover{text-decoration:underline}
 .ep .d{font-size:12.5px;color:var(--mute);margin-top:3px;white-space:normal}
-@media (max-width:700px){.bar{position:static}.filters{padding:10px 16px}main{padding:14px 10px 40px}header,nav{padding-left:16px;padding-right:16px}body{font-size:13px}h1{font-size:22px}header.hero{min-height:130px;height:auto;padding-top:22px}.hero-vid{inset:0;left:0;transform:none;width:100%;aspect-ratio:auto;-webkit-mask-image:none;mask-image:none;opacity:.3;object-position:60% 42%}.logo svg{width:68px}.navlogo{display:none}.brand{gap:12px}.card{padding:12px 10px}.grid{gap:12px}th,td{padding:5px 6px;white-space:normal}td.wrap{min-width:0}.pill{white-space:nowrap}.tiles{grid-template-columns:repeat(2,1fr);gap:10px}.tile .v{font-size:18px}.filters label{flex-wrap:wrap}footer{padding:0 16px 24px}}
+@media (max-width:700px){.bar{position:static}.filters{padding:10px 16px}main{padding:14px 10px 40px}header,nav{padding-left:16px;padding-right:16px}body{font-size:13px}h1{font-size:22px}header.hero{min-height:0;height:auto;padding-top:calc(56.25vw - 34px);padding-bottom:14px}.hero-vid{top:0;left:0;right:0;transform:none;width:100%;height:56.25vw;aspect-ratio:auto;-webkit-mask-image:none;mask-image:none;opacity:.95;object-position:center}header.hero::after{background:linear-gradient(0deg,var(--bg) 0%,var(--bg) calc(100% - 56.25vw + 10px),rgba(15,23,32,0) calc(100% - 56.25vw + 70px)),linear-gradient(180deg,rgba(15,23,32,.35),rgba(15,23,32,0) 30%)}header.hero .logo svg{width:52px}header.hero h1{font-size:20px}header.hero .gen{margin-top:4px}.logo svg{width:68px}.navlogo{display:none}.brand{gap:12px}.card{padding:12px 10px}.grid{gap:12px}th,td{padding:5px 6px;white-space:normal}td.wrap{min-width:0}.pill{white-space:nowrap}.tiles{grid-template-columns:repeat(2,1fr);gap:10px}.tile .v{font-size:18px}.filters label{flex-wrap:wrap}footer{padding:0 16px 24px}}
 
 /* Scores and news banner (live from ESPN's public feeds, loaded in the viewer's browser) */
 .ticker{display:flex;align-items:stretch;background:#0b1118;border-bottom:1px solid var(--line);font-size:13px;height:36px}
