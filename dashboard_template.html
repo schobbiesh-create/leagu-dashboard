@@ -87,6 +87,17 @@ footer{color:var(--mute);font-size:12px;padding:0 var(--side) 30px}
 .fnote b{color:var(--accent);font-weight:600}
 .note{color:var(--mute);font-size:12px;margin:0 0 14px}
 td.wrap{white-space:normal;min-width:180px}
+.plaques{display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr))}
+.plaque{background:linear-gradient(180deg,#1f2e3e,var(--panel));border:1px solid #3a4f66;border-radius:12px;padding:14px 16px;box-shadow:inset 0 1px 0 #ffffff10}
+.plaque.live{border-style:dashed}
+.plaque .py{font-size:22px;font-weight:800;color:var(--accent);margin-bottom:8px;letter-spacing:.5px}
+.plaque .pr{display:grid;grid-template-columns:26px 1fr;column-gap:8px;padding:7px 0;border-top:1px solid var(--line)}
+.plaque .pi{grid-row:span 2;font-size:18px;line-height:1.6}
+.plaque .pl{font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:var(--mute)}
+.plaque .pn{font-weight:700}
+.plaque .ps{grid-column:2;font-size:12px;color:var(--mute)}
+.plaque .pr.gold .pn{color:var(--accent);font-size:16px}
+.plaque .pr.shame .pn{color:#c9a27a}
 
 .player iframe{width:100%;border:0;border-radius:8px;background:#0b1118;display:block}
 .player audio{width:100%}
@@ -167,6 +178,9 @@ a.tk-item:hover{color:var(--link)}
 <main>
   <section id="overview"></section>
   <section id="records"></section>
+  <section id="trophies"></section>
+  <section id="shame"></section>
+  <section id="luck"></section>
   <section id="managers"></section>
   <section id="h2h"></section>
   <section id="seasons"></section>
@@ -208,7 +222,8 @@ $('#gen').textContent = `${ALL_YEARS[0]}–${ALL_YEARS[ALL_YEARS.length-1]} · u
 // ---------- global filters (saved in the link, so a filtered view can be shared)
 const DEF = {from: ALL_YEARS[0], to: ALL_YEARS[ALL_YEARS.length-1], g: 'all', who: 'all'};
 const F = Object.assign({}, DEF);
-const TABS = [['overview','Overview'],['records','Records'],['managers','Managers'],['h2h','Head-to-Head'],
+const TABS = [['overview','Overview'],['records','Records'],['trophies','Trophy Room'],['shame','Hall of Shame'],['luck','Luck'],
+  ['managers','Managers'],['h2h','Head-to-Head'],
   ['seasons','Seasons'],['drafts','Drafts'],['transactions','Transactions']];
 const POD = D.podcast && ((D.podcast.episodes || []).length || D.podcast.show) ? D.podcast : null;
 if (POD) TABS.push(['podcast', (POD.episodes || []).some(e => e.video) ? 'Podcasts and Videos' : 'Podcast']);
@@ -987,6 +1002,209 @@ function renderPodcast(){
   play(PS.sel, false);
 }
 
+// ================= FUN STATS: Hall of Shame, Luck, Trophy Room
+// All three follow the global filters (season range, game type, current members).
+// The same numbers (for the default "everything" view) are in espn_ff.py fun_stats().
+function weekRanks(){
+  // regular-season weekly scores, ranked within each week (1 = highest)
+  const byWeek = {};
+  C.sides.forEach(x => { if (!x.playoff && !x.multiWeek) (byWeek[x.year+'|'+x.week] = byWeek[x.year+'|'+x.week] || []).push(x); });
+  const out = new Map();
+  Object.values(byWeek).forEach(w => {
+    const sorted = w.slice().sort((a,b) => b.pts - a.pts);
+    w.forEach(x => out.set(x, {rank: sorted.findIndex(y => y === x) + 1, of: w.length,
+      beat: w.filter(y => y !== x && x.pts > y.pts).length, lowest: x.pts === sorted[sorted.length-1].pts}));
+  });
+  return out;
+}
+function teamLookup(){ const t = {}; C.seasons.forEach(s => s.teams.forEach(x => t[s.year+'|'+x.teamId] = x)); return t; }
+
+function buildShame(){
+  const T = teamLookup(), WR = weekRanks(), S = {};
+  const benchOf = {};
+  C.seasons.forEach(s => (s.bench || []).forEach(b => { const t = T[s.year+'|'+b.teamId]; if (t) benchOf[s.year+'|'+b.week+'|'+t.manager] = b.pts; }));
+  const losses = C.single.filter(x => x.result === 'L' && inWho(x.mgr));
+  // Coulda won: lost by 10 or less with 40+ points sitting on the bench
+  S.coulda = losses.map(x => { const bp = benchOf[x.year+'|'+x.week+'|'+x.mgr];
+    return bp == null ? null : {year:x.year, week:x.week, playoff:x.playoff, manager:mname(x.mgr), mid:x.mgr, pts:x.pts,
+      vs:mname(x.opp), oppPts:x.oppPts, margin:r2(x.oppPts - x.pts), bench:bp}; })
+    .filter(r => r && r.margin <= 10 && r.bench >= 40).sort((a,b) => a.margin - b.margin || b.bench - a.bench);
+  // Goose eggs: starters who scored zero or less (defenses: -5 or worse)
+  const eggs = [];
+  C.seasons.forEach(s => (s.playerGames || []).forEach(p => { const t = T[s.year+'|'+p.teamId];
+    const po = !!s.regWeeks && p.week > s.regWeeks;
+    if (t && (p.pos === 'D/ST' ? p.pts <= -5 : p.pts <= 0) && inWho(t.manager) && (F.g === 'all' || (F.g === 'po' ? po : !po)))
+      eggs.push({year:s.year, week:p.week, playoff:po, manager:mname(t.manager), mid:t.manager, player:p.player, pos:p.pos, pts:p.pts}); }));
+  S.eggs = eggs.sort((a,b) => a.pts - b.pts || b.year - a.year);
+  // Weekly Turd: lowest score in the league that week (regular season)
+  S.turds = [];
+  if (F.g !== 'po') C.sides.forEach(x => { const r = WR.get(x); if (r && r.lowest && inWho(x.mgr))
+    S.turds.push({year:x.year, week:x.week, manager:mname(x.mgr), mid:x.mgr, pts:x.pts, result:x.result}); });
+  S.turds.sort((a,b) => a.pts - b.pts);
+  // Draft busts: early picks (first 3 rounds) that scored furthest below expectation
+  S.busts = [];
+  C.seasons.forEach(s => (s.draft || []).forEach(d => { const t = T[s.year+'|'+d.teamId];
+    if (t && s.complete && d.round <= 3 && d.poe != null && inWho(t.manager))
+      S.busts.push({year:s.year, pick:d.pick, round:d.round, player:d.player, pos:d.pos, manager:mname(t.manager), mid:t.manager,
+        pts:d.pts, exp:d.exp, poe:d.poe}); }));
+  S.busts.sort((a,b) => a.poe - b.poe);
+  // Toilet Bowl: last place in a finished season
+  S.lastPlace = C.teamRows.filter(t => t.complete && t.finalRank && t.finalRank === Math.max(...C.teamRows.filter(u => u.year === t.year).map(u => u.finalRank || 0)) && inWho(t.manager))
+    .map(t => ({year:t.year, manager:t.managerName, mid:t.manager, team:t.name, record:`${t.wins}-${t.losses}${t.ties ? '-'+t.ties : ''}`, pf:t.pf}));
+  // Shame leaderboard
+  const board = {};
+  const B = id => board[id] = board[id] || {manager:mname(id), id, turds:0, coulda:0, eggs:0, busts:0, last:0, score:0};
+  S.turds.forEach(r => B(r.mid).turds++); S.coulda.forEach(r => B(r.mid).coulda++); S.eggs.forEach(r => B(r.mid).eggs++);
+  S.busts.filter(r => r.poe < 0).slice(0, 15).forEach(r => B(r.mid).busts++); S.lastPlace.forEach(r => B(r.mid).last++);
+  S.board = Object.values(board).map(b => Object.assign(b, {score: 2*b.turds + 2*b.coulda + b.eggs + 2*b.busts + 5*b.last}))
+    .sort((a,b) => b.score - a.score);
+  return S;
+}
+
+function buildLuck(){
+  const WR = weekRanks(), L = {};
+  // season luck: actual wins vs wins your weekly scores "deserved" (all-play)
+  L.seasons = C.teamRows.filter(t => inWho(t.manager)).map(t => {
+    const ap = C.allplay[t.year+'|'+t.manager] || [0,0,0], apg = ap[0] + ap[1] + ap[2];
+    const reg = C.sides.filter(x => x.year === t.year && x.mgr === t.manager && !x.playoff && GOOD_TIER(x.tier));
+    const w = reg.filter(x => x.result === 'W').length + .5*reg.filter(x => x.result === 'T').length;
+    const exp = apg ? (ap[0] + .5*ap[2]) / apg * reg.length : 0;
+    const pa = reg.reduce((s,x) => s + x.oppPts, 0);
+    return {year:t.year, manager:t.managerName, mid:t.manager, team:t.name, wins:w, exp:r1(exp), luck:r1(w - exp),
+      games:reg.length, papg: reg.length ? r2(pa / reg.length) : 0, finalRank:t.finalRank, complete:t.complete};
+  }).filter(r => r.games);
+  // career luck (from the main stats engine) + schedule strength
+  const lg = C.sides.filter(x => !x.playoff), lgAvg = lg.length ? lg.reduce((s,x) => s + x.pts, 0) / lg.length : 0;
+  L.career = C.alltime.filter(r => r.luck != null).map(r => ({manager:r.manager, id:r.id, seasons:r.seasons,
+    record:`${r.W}-${r.L}${r.T ? '-'+r.T : ''}`, winPct:r.winPct, allPlayPct:r.allPlayPct, luck:r.luck,
+    papg:r.papg, sched:r2(r.papg - lgAvg)})).sort((a,b) => b.luck - a.luck);
+  // single-week robberies and heists
+  const reg = C.sides.filter(x => !x.playoff && inWho(x.mgr));
+  L.robbed = reg.filter(x => x.result === 'L').map(x => Object.assign({x}, WR.get(x) || {})).filter(r => r.rank && r.rank <= 3)
+    .map(r => ({year:r.x.year, week:r.x.week, manager:mname(r.x.mgr), pts:r.x.pts, vs:mname(r.x.opp), oppPts:r.x.oppPts,
+      rank:r.rank, of:r.of, beat:r.beat})).sort((a,b) => b.beat - a.beat || b.pts - a.pts);
+  L.stolen = reg.filter(x => x.result === 'W').map(x => Object.assign({x}, WR.get(x) || {})).filter(r => r.rank && r.rank >= r.of - 2)
+    .map(r => ({year:r.x.year, week:r.x.week, manager:mname(r.x.mgr), pts:r.x.pts, vs:mname(r.x.opp), oppPts:r.x.oppPts,
+      rank:r.rank, of:r.of, lostTo:r.of - 1 - r.beat})).sort((a,b) => b.lostTo - a.lostTo || a.pts - b.pts);
+  return L;
+}
+
+function buildTrophies(){
+  const P = [], cab = {};
+  const K = id => cab[id] = cab[id] || {manager:mname(id), id, champ:0, runner:0, pts:0, seed1:0, high:0, toilet:0};
+  C.seasons.slice().reverse().forEach(s => {
+    const rows = C.teamRows.filter(t => t.year === s.year);
+    const byRank = r => rows.find(t => t.finalRank === r);
+    const champ = s.complete ? rows.find(t => t.champion) : null;
+    const runner = s.complete ? byRank(2) : null;
+    const maxRank = Math.max(...rows.map(t => t.finalRank || 0));
+    const toilet = s.complete && maxRank ? byRank(maxRank) : null;
+    const ptsKing = rows.slice().sort((a,b) => b.pf - a.pf)[0];
+    const seed1 = rows.find(t => t.seed === 1);
+    const hi = C.single.filter(x => x.year === s.year).sort((a,b) => b.pts - a.pts)[0];
+    const plaque = {year:s.year, complete:s.complete, items:[
+      ['🏆','Champion', champ, champ && `${champ.wins}-${champ.losses}`],
+      ['🥈','Runner-up', runner, runner && `${runner.wins}-${runner.losses}`],
+      ['👑','Regular-season #1 seed', seed1, seed1 && `${seed1.wins}-${seed1.losses}`],
+      ['💯','Most points', ptsKing, ptsKing && `${fmt(ptsKing.pf)} pts`],
+      ['🔥','Highest single week', hi ? {manager:hi.mgr, managerName:mname(hi.mgr)} : null, hi && `${fmt(hi.pts)} · Wk ${hi.week}`],
+      ['🚽','Toilet Bowl (last place)', toilet, toilet && `${toilet.wins}-${toilet.losses}`]]};
+    P.push(plaque);
+    if (champ) K(champ.manager).champ++; if (runner) K(runner.manager).runner++;
+    if (ptsKing && s.complete) K(ptsKing.manager).pts++; if (seed1 && s.complete) K(seed1.manager).seed1++;
+    if (hi) K(hi.mgr).high++; if (toilet) K(toilet.manager).toilet++;
+  });
+  const cabinet = Object.values(cab).filter(r => inWho(r.id)).sort((a,b) => b.champ - a.champ || b.runner - a.runner || b.pts - a.pts);
+  return {plaques: P, cabinet};
+}
+
+function shameNote(){ return F.g === 'po' ? ' Weekly Turds count regular-season weeks only, so they are hidden for playoffs.' : ''; }
+function renderShame(){
+  const sec = $('#shame'); sec.innerHTML = '';
+  const S = buildShame(), n = 10;
+  const top = S.board[0];
+  sec.appendChild(note('Every embarrassing moment in league history, with receipts.' + shameNote()));
+  const tiles = document.createElement('div'); tiles.className = 'tiles';
+  const tile = (k, v, s) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s}</div></div>`;
+  tiles.innerHTML = [
+    top && top.score ? tile('Most shameful manager', esc(top.manager), `${top.score} shame points`) : '',
+    S.coulda[0] ? tile('Most painful bench loss', 'by ' + fmt(S.coulda[0].margin), `${esc(S.coulda[0].manager)} had ${fmt(S.coulda[0].bench)} on the bench · ${S.coulda[0].year} Wk ${S.coulda[0].week}`) : '',
+    S.turds[0] ? tile('Lowest score ever', fmt(S.turds[0].pts), `${esc(S.turds[0].manager)} · ${S.turds[0].year} Wk ${S.turds[0].week}`) : '',
+    S.busts[0] ? tile('Biggest draft bust', esc(S.busts[0].player), `${esc(S.busts[0].manager)} · pick ${S.busts[0].pick}, ${S.busts[0].year}`) : '',
+  ].join('');
+  sec.appendChild(tiles);
+  sec.appendChild(grid(
+    card('Shame leaderboard', table(S.board, [['manager','Manager'],
+      ['turds','💩 Weekly Turds',{num:1}],['coulda','🪑 Coulda won',{num:1}],['eggs','🥚 Goose eggs',{num:1}],
+      ['busts','💸 Busts',{num:1}],['last','🚽 Last place',{num:1}],['score','Shame pts',{num:1}]], {sort:'score', rank:1})),
+    card('🚽 Toilet Bowl: last-place finishes', table(S.lastPlace, [['year','Year'],['manager','Manager'],['team','Team'],
+      ['record','Record'],['pf','PF',{num:1}]], {sort:'year'}))
+  ));
+  sec.appendChild(note('Shame points: 5 per last-place finish, 2 per Weekly Turd, Coulda-won loss or top-15 draft bust, and 1 per Goose egg. Busts only count finished seasons.'));
+  sec.appendChild(grid(
+    card('🪑 Coulda won: lost by 10 or less with 40+ on the bench', table(S.coulda.slice(0, n), [['year','When',{fmt:wk}],['manager','Manager'],
+      ['pts','Pts',{num:1}],['vs','Lost to'],['margin','Lost by',{num:1}],['bench','Bench pts',{num:1}]], {sort:'margin', asc:true})),
+    card('💩 Weekly Turd: lowest score in the league that week', table(S.turds.slice(0, n), [['year','When',{fmt:wk}],['manager','Manager'],
+      ['pts','Pts',{num:1}],['result','Result',{cls:resCls}]], {sort:'pts', asc:true})),
+    card('🥚 Goose eggs: started a zero (or a defense at -5 or worse)', table(S.eggs.slice(0, 15), [['year','When',{fmt:wk}],['manager','Manager'],
+      ['player','Player'],['pos','Pos'],['pts','Pts',{num:1}]], {sort:'pts', asc:true})),
+    card('💸 Draft busts: early picks that flopped', table(S.busts.slice(0, n), [['year','Year'],['pick','Pick',{num:1}],['player','Player'],
+      ['pos','Pos'],['manager','Manager'],['pts','Pts',{num:1}],['poe','Pts vs exp.',{num:1}]], {sort:'poe', asc:true}))
+  ));
+}
+
+function renderLuck(){
+  const sec = $('#luck'); sec.innerHTML = '';
+  if (F.g === 'po'){ sec.appendChild(note('Luck is measured on regular-season weeks. Switch Games to "All games" or "Regular season only" to see it.')); return; }
+  const L = buildLuck(), n = 10;
+  sec.appendChild(note('"Luck" = actual wins minus the wins your scores deserved. Each week, your score is compared with every other team\'s score that week; beat 7 of 9 and you "deserved" 0.78 of a win, whoever you actually played.'));
+  const lucky = L.career[0], unlucky = L.career[L.career.length-1];
+  const sl = L.seasons.slice().sort((a,b) => b.luck - a.luck);
+  const tiles = document.createElement('div'); tiles.className = 'tiles';
+  const tile = (k, v, s) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s}</div></div>`;
+  tiles.innerHTML = [
+    lucky ? tile('🍀 Luckiest manager', esc(lucky.manager), `${lucky.luck > 0 ? '+' : ''}${fmt(lucky.luck,1)} wins from luck`) : '',
+    unlucky ? tile('🌧️ Unluckiest manager', esc(unlucky.manager), `${fmt(unlucky.luck,1)} wins from luck`) : '',
+    sl[0] ? tile('Luckiest season', `${esc(sl[0].manager)}`, `${sl[0].year}: ${sl[0].wins} wins, deserved ${fmt(sl[0].exp,1)}`) : '',
+    L.robbed[0] ? tile('Biggest robbery', fmt(L.robbed[0].pts), `${esc(L.robbed[0].manager)} lost anyway · ${L.robbed[0].year} Wk ${L.robbed[0].week}`) : '',
+  ].join('');
+  sec.appendChild(tiles);
+  const signed = v => v == null ? '—' : `<span class="${v > 0 ? 'W' : v < 0 ? 'L' : ''}">${v > 0 ? '+' : ''}${fmt(v,1)}</span>`;
+  sec.appendChild(card('Career luck rankings', table(L.career, [['manager','Manager'],['seasons','Seasons',{num:1}],['record','Record'],
+    ['winPct','Win %',{num:1,fmt:x=>fmt(x.winPct*100,1)}],['allPlayPct','Deserved win %',{num:1,fmt:x=>fmt(x.allPlayPct*100,1)}],
+    ['luck','Luck (wins)',{num:1,fmt:x=>signed(x.luck)}],['papg','Pts against / game',{num:1}],
+    ['sched','Schedule vs avg',{num:1,fmt:x=>signed(x.sched)}]], {sort:'luck', rank:1})));
+  sec.appendChild(note('"Schedule vs avg": how many more points per game your opponents scored than the league average. Positive = you kept running into hot teams.'));
+  const scols = [['year','Year'],['manager','Manager'],['team','Team'],['wins','Wins',{num:1}],['exp','Deserved',{num:1,fmt:x=>fmt(x.exp,1)}],
+    ['luck','Luck',{num:1,fmt:x=>signed(x.luck)}],['finalRank','Finish',{num:1,fmt:x=>x.complete?x.finalRank:'<span class="pill po">Now</span>'}]];
+  sec.appendChild(grid(
+    card('🍀 Luckiest seasons', table(sl.slice(0, n), scols, {sort:'luck'})),
+    card('🌧️ Unluckiest seasons', table(sl.slice(-n).reverse(), scols, {sort:'luck', asc:true})),
+    card('🚨 Robbed: top-3 score of the week, and still lost', table(L.robbed.slice(0, n), [['year','When',{fmt:wk}],['manager','Manager'],
+      ['pts','Pts',{num:1}],['vs','Lost to'],['oppPts','Their pts',{num:1}],['beat','Beats',{num:1,fmt:x=>`${x.beat}/${x.of-1}`}]], {sort:'beat'})),
+    card('🥷 Heists: bottom-3 score of the week, and still won', table(L.stolen.slice(0, n), [['year','When',{fmt:wk}],['manager','Manager'],
+      ['pts','Pts',{num:1}],['vs','Beat'],['oppPts','Their pts',{num:1}],['lostTo','Loses to',{num:1,fmt:x=>`${x.lostTo}/${x.of-1}`}]], {sort:'lostTo'}))
+  ));
+}
+
+function renderTrophies(){
+  const sec = $('#trophies'); sec.innerHTML = '';
+  const T = buildTrophies();
+  sec.appendChild(card('Trophy cabinet', table(T.cabinet, [['manager','Manager'],['champ','🏆 Titles',{num:1}],['runner','🥈 Runner-up',{num:1}],
+    ['seed1','👑 #1 seed',{num:1}],['pts','💯 Points title',{num:1}],['high','🔥 Season-high week',{num:1}],['toilet','🚽 Toilet Bowl',{num:1}]],
+    {sort:'champ', rank:1})));
+  sec.appendChild(gap());
+  const wrap = document.createElement('div'); wrap.className = 'plaques';
+  wrap.innerHTML = T.plaques.map(p => `<div class="plaque${p.complete ? '' : ' live'}">
+      <div class="py">${p.year}${p.complete ? '' : ' <span class="pill po">In progress</span>'}</div>
+      ${p.items.map(([ic, label, t, sub]) => `<div class="pr${ic === '🏆' ? ' gold' : ''}${ic === '🚽' ? ' shame' : ''}">
+        <span class="pi">${ic}</span><span class="pl">${label}</span>
+        <span class="pn">${t ? esc(t.managerName || mname(t.manager)) : '<span class="muted">TBD</span>'}</span>
+        <span class="ps">${t && sub ? esc(sub) : ''}</span></div>`).join('')}
+    </div>`).join('');
+  sec.appendChild(wrap);
+}
+
 // week-by-week standings don't depend on filters; compute once
 const WEEKLY = (function(){
   const out = {};
@@ -1012,7 +1230,7 @@ const WEEKLY = (function(){
 function refresh(){
   C = compute(); C.weeklyRanks = WEEKLY;
   syncFilterBar();
-  renderOverview(); renderRecords(); renderManagers(); renderH2H();
+  renderOverview(); renderRecords(); renderTrophies(); renderShame(); renderLuck(); renderManagers(); renderH2H();
   renderSeasons(); renderDrafts(); renderTransactions();
   writeHash();
 }

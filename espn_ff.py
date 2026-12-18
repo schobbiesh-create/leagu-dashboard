@@ -619,7 +619,157 @@ def analyse(seasons, managers):
             for r, tid in enumerate(order, 1):
                 series[mname(tm[tid]["manager"])].append(r)
         out["weeklyRanks"][s["year"]] = {"weeks": weeks, "series": series}
+    out.update(fun_stats(seasons, mname, sides, allplay, {r["id"]: r for r in out["alltime"]}))
     return out
+
+
+def fun_stats(seasons, mname, sides, allplay, career):
+    """Trophy Room, Hall of Shame and Luck (whole history, everyone).
+
+    Mirrors buildTrophies/buildShame/buildLuck in dashboard_template.html, which
+    recompute the same lists in the browser when viewers change the filters.
+    """
+    good = ("NONE", "WINNERS_BRACKET")
+    single = [x for x in sides if not x["multiWeek"] and x["tier"] in good]
+    team = {(s["year"], t["teamId"]): t for s in seasons for t in s["teams"]}
+    by_year = {s["year"]: s for s in seasons}
+
+    # weekly ranks (regular season)
+    weeks = defaultdict(list)
+    for x in sides:
+        if not x["playoff"] and not x["multiWeek"]:
+            weeks[(x["year"], x["week"])].append(x)
+    rank = {}
+    for w in weeks.values():
+        order = sorted(w, key=lambda y: -y["pts"])
+        low = order[-1]["pts"]
+        for x in w:
+            rank[id(x)] = {"rank": order.index(x) + 1, "of": len(w),
+                           "beat": sum(1 for y in w if y is not x and x["pts"] > y["pts"]),
+                           "lowest": x["pts"] == low}
+
+    # ---- Trophy Room
+    plaques, cab = [], defaultdict(lambda: defaultdict(int))
+    for s in reversed(seasons):
+        rows = s["teams"]
+        by_rank = {t.get("finalRank"): t for t in rows}
+        done = s["complete"]
+        champ = next((t for t in rows if t["teamId"] == s["champion"]), None) if done else None
+        runner = by_rank.get(2) if done else None
+        max_rank = max([t.get("finalRank") or 0 for t in rows] or [0])
+        toilet = by_rank.get(max_rank) if done and max_rank else None
+        pts_king = max(rows, key=lambda t: t["pf"]) if rows else None
+        seed1 = next((t for t in rows if t.get("seed") == 1), None)
+        hi = max((x for x in single if x["year"] == s["year"]), key=lambda x: x["pts"], default=None)
+        rec = lambda t: "{}-{}".format(t["wins"], t["losses"])
+        item = lambda label, mid, sub: {"award": label, "manager": mname(mid) if mid else None, "detail": sub}
+        plaques.append({"year": s["year"], "complete": done, "awards": [
+            item("Champion", champ and champ["manager"], champ and rec(champ)),
+            item("Runner-up", runner and runner["manager"], runner and rec(runner)),
+            item("Regular-season #1 seed", seed1 and seed1["manager"], seed1 and rec(seed1)),
+            item("Most points", pts_king and pts_king["manager"], pts_king and "{:.2f} pts".format(pts_king["pf"])),
+            item("Highest single week", hi and hi["mgr"], hi and "{:.2f} · Wk {}".format(hi["pts"], hi["week"])),
+            item("Toilet Bowl (last place)", toilet and toilet["manager"], toilet and rec(toilet))]})
+        if champ: cab[champ["manager"]]["champ"] += 1
+        if runner: cab[runner["manager"]]["runner"] += 1
+        if pts_king and done: cab[pts_king["manager"]]["pts"] += 1
+        if seed1 and done: cab[seed1["manager"]]["seed1"] += 1
+        if hi: cab[hi["mgr"]]["high"] += 1
+        if toilet: cab[toilet["manager"]]["toilet"] += 1
+    cabinet = [dict({"champ": 0, "runner": 0, "pts": 0, "seed1": 0, "high": 0, "toilet": 0},
+                    manager=mname(mid), id=mid, **c) for mid, c in cab.items()]
+    cabinet.sort(key=lambda r: (-r["champ"], -r["runner"], -r["pts"]))
+
+    # ---- Hall of Shame
+    bench = {(s["year"], b["week"], team[(s["year"], b["teamId"])]["manager"]): b["pts"]
+             for s in seasons for b in s.get("bench") or [] if (s["year"], b["teamId"]) in team}
+    coulda = []
+    for x in single:
+        bp = bench.get((x["year"], x["week"], x["mgr"]))
+        margin = round(x["oppPts"] - x["pts"], 2)
+        if x["result"] == "L" and bp is not None and margin <= 10 and bp >= 40:
+            coulda.append({"year": x["year"], "week": x["week"], "manager": mname(x["mgr"]), "mid": x["mgr"],
+                           "pts": x["pts"], "vs": mname(x["opp"]), "margin": margin, "bench": bp})
+    coulda.sort(key=lambda r: (r["margin"], -r["bench"]))
+    eggs = []
+    for s in seasons:
+        for p in s.get("playerGames") or []:
+            t = team.get((s["year"], p["teamId"]))
+            if t and (p["pts"] <= -5 if p.get("pos") == "D/ST" else p["pts"] <= 0):
+                eggs.append({"year": s["year"], "week": p["week"], "manager": mname(t["manager"]),
+                             "mid": t["manager"], "player": p["player"], "pos": p.get("pos"), "pts": p["pts"]})
+    eggs.sort(key=lambda r: (r["pts"], -r["year"]))
+    turds = [{"year": x["year"], "week": x["week"], "manager": mname(x["mgr"]), "mid": x["mgr"],
+              "pts": x["pts"], "result": x["result"]}
+             for x in sides if id(x) in rank and rank[id(x)]["lowest"]]
+    turds.sort(key=lambda r: r["pts"])
+    busts = []
+    for s in seasons:
+        for d in s.get("draft") or []:
+            t = team.get((s["year"], d["teamId"]))
+            if t and s["complete"] and d.get("round", 99) <= 3 and d.get("poe") is not None:
+                busts.append({"year": s["year"], "pick": d["pick"], "round": d["round"], "player": d["player"],
+                              "pos": d.get("pos"), "manager": mname(t["manager"]), "mid": t["manager"],
+                              "pts": d.get("pts"), "poe": d["poe"]})
+    busts.sort(key=lambda r: r["poe"])
+    last_place = []
+    for s in seasons:
+        mx = max([t.get("finalRank") or 0 for t in s["teams"]] or [0])
+        for t in s["teams"]:
+            if s["complete"] and mx and t.get("finalRank") == mx:
+                last_place.append({"year": s["year"], "manager": mname(t["manager"]), "mid": t["manager"],
+                                   "team": t["name"], "record": "{}-{}".format(t["wins"], t["losses"]), "pf": t["pf"]})
+    board = defaultdict(lambda: defaultdict(int))
+    for k, rows in (("turds", turds), ("coulda", coulda), ("eggs", eggs), ("last", last_place),
+                    ("busts", [b for b in busts if b["poe"] < 0][:15])):
+        for r in rows:
+            board[r["mid"]][k] += 1
+    shame_board = []
+    for mid, b in board.items():
+        row = dict({"turds": 0, "coulda": 0, "eggs": 0, "busts": 0, "last": 0}, manager=mname(mid), id=mid, **b)
+        row["score"] = 2 * row["turds"] + 2 * row["coulda"] + row["eggs"] + 2 * row["busts"] + 5 * row["last"]
+        shame_board.append(row)
+    shame_board.sort(key=lambda r: -r["score"])
+
+    # ---- Luck
+    reg_sides = [x for x in sides if not x["playoff"]]
+    lg_avg = sum(x["pts"] for x in reg_sides) / len(reg_sides) if reg_sides else 0
+    season_luck = []
+    for s in seasons:
+        for t in s["teams"]:
+            reg = [x for x in reg_sides if x["year"] == s["year"] and x["mgr"] == t["manager"] and x["tier"] in good]
+            if not reg:
+                continue
+            ap = allplay[(s["year"], t["manager"])]
+            apg = sum(ap)
+            w = sum(1 for x in reg if x["result"] == "W") + .5 * sum(1 for x in reg if x["result"] == "T")
+            exp = (ap[0] + .5 * ap[2]) / apg * len(reg) if apg else 0
+            season_luck.append({"year": s["year"], "manager": mname(t["manager"]), "team": t["name"],
+                                "wins": w, "exp": round(exp, 1), "luck": round(w - exp, 1),
+                                "finalRank": t.get("finalRank"), "complete": s["complete"]})
+    season_luck.sort(key=lambda r: -r["luck"])
+    career_luck = [{"manager": r["manager"], "id": r["id"], "luck": r["luck"], "winPct": r["winPct"],
+                    "allPlayPct": r["allPlayPct"], "papg": r["papg"], "sched": round(r["papg"] - lg_avg, 2)}
+                   for r in career.values()]
+    career_luck.sort(key=lambda r: -r["luck"])
+    robbed, stolen = [], []
+    for x in reg_sides:
+        r = rank.get(id(x))
+        if not r:
+            continue
+        row = {"year": x["year"], "week": x["week"], "manager": mname(x["mgr"]), "pts": x["pts"],
+               "vs": mname(x["opp"]), "oppPts": x["oppPts"], "rank": r["rank"], "of": r["of"]}
+        if x["result"] == "L" and r["rank"] <= 3:
+            robbed.append(dict(row, beat=r["beat"]))
+        if x["result"] == "W" and r["rank"] >= r["of"] - 2:
+            stolen.append(dict(row, lostTo=r["of"] - 1 - r["beat"]))
+    robbed.sort(key=lambda r: (-r["beat"], -r["pts"]))
+    stolen.sort(key=lambda r: (-r["lostTo"], r["pts"]))
+
+    return {"trophies": {"plaques": plaques, "cabinet": cabinet},
+            "shame": {"board": shame_board, "coulda": coulda[:25], "turds": turds[:25], "eggs": eggs[:25],
+                      "busts": busts[:25], "lastPlace": last_place},
+            "luck": {"career": career_luck, "seasons": season_luck, "robbed": robbed[:25], "stolen": stolen[:25]}}
 
 
 # --------------------------------------------------------------------------
